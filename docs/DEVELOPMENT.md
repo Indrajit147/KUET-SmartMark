@@ -135,6 +135,29 @@ del data\external\emnist\gzip.zip
 Result: `data\digits\public.npz` + `data\preview\m3_public.jpg` (each row one digit, upright).
 If the NIST download fails, MNIST works too: put its four `*-idx?-ubyte.gz` files in `data\external\mnist\`.
 
+## 9b — Touching digits and real strike-outs (Milestone 8, optional)
+
+Two more public datasets teach the reader the two things EMNIST does not show: digits that touch, and
+marks crossed out with a real pen. Download each from its authors' page and unpack it so the folders look like this:
+
+```
+data\external\ufpr_touching\BaseSinteticaClassificada\00 ... 99\      UFPR Touching Pairs (TPDatabase.tar.gz), built from NIST SD19
+data\external\strikethrough\train, validation, test\                  Heil, Vats & Hast (ICDAR 2021) single-writer genuine strikethrough set, CC BY-SA 4.0
+```
+
+Both folders and the file built from them are in `.gitignore`: they are third-party data, not ours to republish.
+
+```bat
+.venv\Scripts\python.exe scripts\07b_import_touching_strikes.py --selftest
+.venv\Scripts\python.exe scripts\07b_import_touching_strikes.py
+```
+
+- Takes about 30 minutes (159,000 small files). Result: `data\digits\public_extra.npz` + `data\preview\m8_extra.jpg`
+  (top half = digits with a bit of a neighbour left on, bottom half = crossed out).
+- Touching pairs are cut by the same splitter the reader uses; pairs cut far from the true point are dropped.
+- Every 7th touching-pair writer and the strikethrough `test` split are never used for training - step 10b tests on them.
+- `08_train_digits.py` picks the file up by itself when it exists; without it, training works as before.
+
 ## 10 — Train the digit reader (Milestone 4)
 
 Runs on your laptop CPU; your images never leave the machine. One-time install (into `.venv` on E:):
@@ -157,6 +180,29 @@ Then a 2-minute setup check, followed by the real run (about 10-20 minutes):
   before and after fine-tuning, plus the M4 gate (digit >= 99%, cell >= 98%, roll >= 97%).
 - `data\preview\m4_mistakes.jpg`: every wrong answer, labeled `true>predicted`.
 - `models\digit_cnn.onnx`: the model, checked to give the same answers in OpenCV (no PyTorch needed to use it).
+
+## 10b — Compare models on outside handwriting (Milestone 8)
+
+Keep a copy of the old model before retraining (`models\backup_pre_m8\`), then:
+
+```bat
+.venv\Scripts\python.exe scripts\08b_benchmark_public.py models\backup_pre_m8\digit_cnn.onnx models\digit_cnn.onnx
+```
+
+Writes `reports\m8_benchmark.txt`. The column that matters is `silent`: wrong and not flagged.
+Result of the M8 retrain (1,500 samples per test, old -> new):
+
+| test | right | silent |
+|---|---|---|
+| single digit | 97.6% -> 97.3% | 0.5% -> 0.6% |
+| two digits apart | 97.7% -> 97.5% | 0.1% -> 0.1% |
+| crossed out (should read empty) | 19.6% -> 80.2% | 10.9% -> 3.9% |
+| touching pair | 51.7% -> 63.1% | 11.7% -> 11.8% |
+
+Crossed-out marks are much better. Touching pairs are read right more often, but the silent errors did not
+move: that is the next thing to fix (see "Next milestone").
+A new model replaces the old one only if step 11 still shows 0 accepted-wrong cells on the held-out students
+at the 0.85 threshold (it does: 128 accepted, 0 wrong, 14 flagged; rolls 12/12).
 
 ## 11 — Read covers end to end (Milestone 5)
 
@@ -255,4 +301,6 @@ no Python or internet needed. Scans, reports and workbooks are saved inside that
 
 ## Next milestone
 
-M8 - pilot with teachers on new scripts: time saved, errors left after review, retrain with covers from 10-20 new writers.
+M8 (rest) - pilot with teachers on new scripts: time saved, errors left after review, retrain with covers from 10-20 new writers.
+
+Also open from step 10b: touching pairs still give about 12% silent errors on outside handwriting.

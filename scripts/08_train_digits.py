@@ -5,6 +5,7 @@ Usage:
     .venv\\Scripts\\python.exe scripts\\08_train_digits.py --quick    2-minute check that everything works
 
 Needs: data\\digits\\public.npz (07) and data\\digits\\index.csv + images (06). PyTorch in the .venv.
+Uses data\\digits\\public_extra.npz (07b: touching digits + real pen strike-outs) when it exists.
 Steps:
   A. pre-train on the public digits + generated scribbles      -> 'public only' score on your test sheets
   B. fine-tune on your own training digits (+ some public ones) with augmentation
@@ -58,6 +59,21 @@ def load_public():
     x = d["images"].astype(np.float32) / 255.0
     x /= np.maximum(x.reshape(len(x), -1).max(1), 1e-3)[:, None, None]
     return x, d["labels"].astype(np.int64), d["source"]
+
+
+def load_extra(rng: np.random.Generator, quick: bool) -> dict[str, np.ndarray]:
+    """Touching-digit halves and real struck digits from 07b, or nothing if 07b has not been run."""
+    path = DIGITS / "public_extra.npz"
+    if not path.exists():
+        none = np.empty((0, 28, 28), np.float32)
+        return {"touching": none, "touching_y": np.empty(0, np.int64), "struck": none}
+    d = np.load(path, allow_pickle=False)
+    x = d["images"].astype(np.float32) / 255.0
+    x /= np.maximum(x.reshape(len(x), -1).max(1), 1e-3)[:, None, None]
+    y, kind = d["labels"].astype(np.int64), d["kind"]
+    t = rng.permutation(np.nonzero(kind == "touching")[0])[:3000 if quick else 60000]
+    s = rng.permutation(np.nonzero(kind == "struck")[0])[:1500 if quick else None]
+    return {"touching": x[t], "touching_y": y[t], "struck": x[s]}
 
 
 def make_scribbles(n: int, public_x: np.ndarray, rng: np.random.Generator) -> np.ndarray:
@@ -224,15 +240,19 @@ def main() -> None:
         pub_x, pub_y, pub_train = pub_x[keep], pub_y[keep], pub_train[keep]
     n_scr = 600 if args.quick else 8000
     scr = make_scribbles(n_scr, pub_x[pub_train], rng)
-    print(f"Data: public {len(pub_x)} | ours train {tr.sum()} test {te.sum()} | generated scribbles {n_scr} "
+    extra = load_extra(rng, args.quick)
+    n_st = len(extra["struck"])
+    print(f"Data: public {len(pub_x)} | touching halves {len(extra['touching'])} | real-stroke struck {n_st} "
+          f"| ours train {tr.sum()} test {te.sum()} | generated scribbles {n_scr} "
           f"| threads {torch.get_num_threads()}", flush=True)
 
     model = DigitCNN()
     report = []
 
     # A. pre-train on public digits + generated scribbles
-    xa = np.concatenate([pub_x[pub_train], scr[: n_scr * 3 // 4]])
-    ya = np.concatenate([pub_y[pub_train], np.full(n_scr * 3 // 4, X)])
+    xa = np.concatenate([pub_x[pub_train], scr[: n_scr * 3 // 4], extra["touching"], extra["struck"][: n_st * 3 // 4]])
+    ya = np.concatenate([pub_y[pub_train], np.full(n_scr * 3 // 4, X), extra["touching_y"],
+                         np.full(n_st * 3 // 4, X)])
     opt = torch.optim.Adam(model.parameters(), 1e-3)
     for ep in range(1 if args.quick else 2):
         loss, acc = run_epoch(model, opt, xa, ya, rng)
@@ -252,10 +272,13 @@ def main() -> None:
         g["lr"] = 3e-4
     for ep in range(1 if args.quick else 6):
         pick = rng.choice(int(pub_train.sum()), min(int(pub_train.sum()), 3000 if args.quick else 30000), replace=False)
+        tp = rng.choice(len(extra["touching"]), min(len(extra["touching"]), 10000), replace=False)
         xb = np.concatenate([np.repeat(ours_tr_x, reps, 0), np.repeat(ours_tr_x[real_x], reps * 5, 0),
-                             pub_x[pub_train][pick], scr[n_scr * 3 // 4:]])
+                             pub_x[pub_train][pick], scr[n_scr * 3 // 4:],
+                             extra["touching"][tp], extra["struck"][n_st * 3 // 4:]])
         yb = np.concatenate([np.repeat(ours_tr_y, reps), np.full(int(real_x.sum()) * reps * 5, X),
-                             pub_y[pub_train][pick], np.full(n_scr - n_scr * 3 // 4, X)])
+                             pub_y[pub_train][pick], np.full(n_scr - n_scr * 3 // 4, X),
+                             extra["touching_y"][tp], np.full(n_st - n_st * 3 // 4, X)])
         if ep == 3:
             for g in opt.param_groups:
                 g["lr"] = 1e-4

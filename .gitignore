@@ -12,3 +12,9 @@ dist/
 *.spec
 data/captures/
 data/inbox/
+# M8 third-party downloads and data derived from them (see docs/DEVELOPMENT.md step 9b)
+data/external/ufpr_touching/
+data/external/strikethrough/
+data/digits/public_extra.npz
+data/preview/m8_extra.jpg
+models/backup_pre_m8/

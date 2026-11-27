@@ -116,10 +116,14 @@ Common photo problems and how they are handled: `docs\IMAGE_ISSUES.md`.
 - Splits every written cell and roll box into single digits, labels them from `sheet_labels.csv`
   and saves them MNIST-style (28x28) in `data\digits\train\<class>\` and `data\digits\test\<class>\`.
   `data\digits\index.csv` lists every image. Class `x` = scribble / dash / crossed-out = read as EMPTY.
-- Leading zeros ("09" labeled 9) and faint, broken strokes are handled automatically.
+- Leading zeros ("09" labeled 9) and faint, broken strokes are handled automatically. An extra piece in front of
+  the mark counts as a leading 0 only if it has a loop; otherwise it is `x` (a border line or open scribble).
+- Check `data\preview\m3_extra_piece.jpg`: every cell with an extra piece in front. A scribbled digit there
+  (e.g. a struck-out 8 before "10") would be learnt as "0" - add it to `annotations\digit_overrides.csv`.
 - Cells it cannot match go to `reports\m3_review.csv`. Fix a cell by adding a line to
-  `annotations\digit_overrides.csv` (`scan_id,crop,labels,why`, e.g. `b008,q7_c,x4,...`).
-- Test set = 6 whole students held out (fixed random choice), never used for training.
+  `annotations\digit_overrides.csv` (`scan_id,crop,labels`, e.g. `a2403,q2_c,x10` = scribble, 1, 0).
+- Test set: `TEST_STUDENTS` in the script (default 0 = every photo trains; test on a separate photo set
+  with step 11). Set it to e.g. 6 to hold out whole students for `reports\m4_report.txt` scores.
 - `08_train_digits.py` needs this step. Until the new SmartMark covers are labelled, the model in `models\`
   (fine-tuned on the earlier cover's digits) is used as it is.
 - Visual check: `data\preview\m3_digits.jpg`.
@@ -184,6 +188,7 @@ Then a 2-minute setup check, followed by the real run (about 10-20 minutes):
 - Classes: 0-9 and `x` (scribble / dash / crossed-out = read as EMPTY).
 - `reports\m4_report.txt`: accuracy on the held-out students per digit, per cell, per roll number,
   before and after fine-tuning, plus the M4 gate (digit >= 99%, cell >= 98%, roll >= 97%).
+  With no held-out students it only says so: test the model on a separate photo set with step 11.
 - `data\preview\m4_mistakes.jpg`: every wrong answer, labeled `true>predicted`.
 - `models\digit_cnn.onnx`: the model, checked to give the same answers in OpenCV (no PyTorch needed to use it).
 

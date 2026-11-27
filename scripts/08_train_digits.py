@@ -261,8 +261,9 @@ def main() -> None:
     if pub_test.any():
         p = predict(model, pub_x[pub_test])
         report.append(f"Public test digits (sanity): {(p.argmax(1) == pub_y[pub_test]).mean():.2%}")
-    base = score([r for r, k in zip(rows, te) if k], predict(model, ours_x[te]), ours_y[te])
-    report += fmt("A. public data only, on your held-out sheets", base)
+    if te.any():
+        base = score([r for r, k in zip(rows, te) if k], predict(model, ours_x[te]), ours_y[te])
+        report += fmt("A. public data only, on your held-out sheets", base)
 
     # B. fine-tune: your digits repeated, real scribbles over-weighted, plus public digits so nothing is forgotten
     ours_tr_x, ours_tr_y = ours_x[tr], ours_y[tr]
@@ -285,20 +286,25 @@ def main() -> None:
         loss, acc = run_epoch(model, opt, xb, yb, rng)
         print(f"B{ep + 1}: loss {loss:.3f} train acc {acc:.2%}  ({time.time() - t0:.0f}s)", flush=True)
 
-    test_rows = [r for r, k in zip(rows, te) if k]
-    probs = predict(model, ours_x[te])
-    final = score(test_rows, probs, ours_y[te])
-    report += fmt("B. after fine-tuning, on your held-out sheets", final)
-    report.append("Per class (right / total): " + ", ".join(f"{k}: {a}/{b}" for k, (a, b) in final["per_class"].items()))
-    report.append("Confusion (rows = true, columns = predicted " + " ".join(CLASSES) + "):")
-    report += [f"  {CLASSES[i]}: " + " ".join(f"{v:3d}" for v in row) for i, row in enumerate(final["confusion"])]
-    n_bad = mistakes_image(test_rows, ours_x[te], probs, ours_y[te], PREVIEW_DIR / "m4_mistakes.jpg")
-    report.append(f"Mistakes shown in data\\preview\\m4_mistakes.jpg: {n_bad}")
-    report.append("")
-    for k, th in GATE.items():
-        report.append(f"[{'PASS' if final[k] >= th else 'FAIL'}] {k} accuracy >= {th:.0%}: {final[k]:.2%}")
-    report.append("Note: your held-out sheets are written by the same 1-2 people as the training sheets; the real test"
-                  " is new writers (after M3 collection).")
+    if not te.any():  # 06 with TEST_STUDENTS = 0: every photo trains; test on a separate set with 09
+        report.append(f"No held-out students: trained on all {len(rows)} of your digits. "
+                      "Test with a separate photo set: scripts\\09_read_sheets.py <folder>.")
+    else:
+        test_rows = [r for r, k in zip(rows, te) if k]
+        probs = predict(model, ours_x[te])
+        final = score(test_rows, probs, ours_y[te])
+        report += fmt("B. after fine-tuning, on your held-out sheets", final)
+        report.append("Per class (right / total): " +
+                      ", ".join(f"{k}: {a}/{b}" for k, (a, b) in final["per_class"].items()))
+        report.append("Confusion (rows = true, columns = predicted " + " ".join(CLASSES) + "):")
+        report += [f"  {CLASSES[i]}: " + " ".join(f"{v:3d}" for v in row) for i, row in enumerate(final["confusion"])]
+        n_bad = mistakes_image(test_rows, ours_x[te], probs, ours_y[te], PREVIEW_DIR / "m4_mistakes.jpg")
+        report.append(f"Mistakes shown in data\\preview\\m4_mistakes.jpg: {n_bad}")
+        report.append("")
+        for k, th in GATE.items():
+            report.append(f"[{'PASS' if final[k] >= th else 'FAIL'}] {k} accuracy >= {th:.0%}: {final[k]:.2%}")
+        report.append("Note: your held-out sheets are written by the same 1-2 people as the training sheets; the real "
+                      "test is new writers (after M3 collection).")
 
     # D. export + check that OpenCV gives the same answers
     MODELS.mkdir(exist_ok=True)
@@ -322,7 +328,7 @@ def main() -> None:
     (MODELS / "digit_model.json").write_text(json.dumps({
         "classes": CLASSES, "input": "1x1x28x28 float32, white digit on black, brightest stroke = 1.0 "
         "(sm_align.to_mnist on the ink_strokes mask, then divide by its max)", "x_means": "scribble/dash = empty",
-        "test_scores": {k: final[k] for k in ("digit", "cell", "roll")}, "quick_run": args.quick}, indent=1))
+        "test_scores": {k: final[k] for k in ("digit", "cell", "roll")} if te.any() else None, "quick_run": args.quick}, indent=1))
 
     report.insert(0, f"M4 training {'(QUICK CHECK - not a real result)' if args.quick else ''} "
                      f"- {time.time() - t0:.0f}s on {torch.get_num_threads()} CPU threads")

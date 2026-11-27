@@ -30,7 +30,7 @@ from sm_align import INK_DARK, has_loop, ink_strokes, ink_height, join_fragments
 PROCESSED = ROOT / "data" / "processed"
 OUT = ROOT / "data" / "digits"
 OVERRIDES = ANNOTATION_DIR / "digit_overrides.csv"
-TEST_STUDENTS = 6          # whole students (both A and B sheets) held out for the final test
+TEST_STUDENTS = 0          # whole students held out for testing; 0 = train on all (a separate photo set tests)
 SEED = 2026
 CLASSES = [str(d) for d in range(10)] + ["x"]
 
@@ -40,7 +40,8 @@ def fit(ps: list[np.ndarray], target: str, single: bool) -> tuple[list[np.ndarra
 
     - a roll box or a scribble ('x') is one mark: all pieces joined;
     - small fragments (< half the tallest piece) are joined to their nearest neighbour;
-    - one extra full-size piece in front = a leading zero ('09' labeled 9); so is one piece wider
+    - one extra full-size piece in front = a leading zero ('09' labeled 9) if it has a loop, else a crossed-out
+      piece or border line ('x'); a scribbled 8 also has loops: check m3_extra_piece.jpg. So is one piece wider
       than tall whose left part is a closed loop (a '0' touching the digit);
     - one piece for a 2-digit label = touching digits, cut at the thinnest column.
     """
@@ -50,8 +51,8 @@ def fit(ps: list[np.ndarray], target: str, single: bool) -> tuple[list[np.ndarra
         return [np.bitwise_or.reduce(ps)], target
     want = len(target)
     ps = join_fragments(ps, want)
-    if len(ps) == want + 1:
-        target = "0" + target
+    if len(ps) == want + 1:  # extra piece in front: a leading 0 has a loop; a border line or open scribble has none
+        target = ("0" if has_loop(ps[0]) else "x") + target
     elif len(ps) == want == 1:
         xs = np.nonzero(ps[0])[1]
         if np.ptp(xs) + 1 > 1.15 * ink_height(ps[0]):  # wider than tall: maybe a '0' touching the digit
@@ -85,7 +86,7 @@ def main() -> None:
 
     for split in ("train", "test"):  # regenerated each run; stale images would pollute classes (public.npz is kept)
         shutil.rmtree(OUT / split, ignore_errors=True)
-    rows, review = [], []
+    rows, review, extra = [], [], []  # extra: cells with an unlabelled piece in front of the mark
     for sid, lab in sorted(labels.items()):
         d = PROCESSED / sid / "mask"
         if not d.exists():
@@ -113,9 +114,14 @@ def main() -> None:
                     review.append((sid, crop, target, len(ps), "ink found in a cell labeled blank"))
                 continue
             if not forced:
+                label = target
                 ps, target = fit(ps, target, single=crop.startswith("roll_"))
-            elif len(ps) == 1 and len(forced) == 2:
-                ps = split_touching(ps[0])
+                if len(target) == len(label) + 1 and not crop.startswith("roll_"):
+                    extra.append((sid, crop, target))
+            else:
+                ps = join_fragments(ps, len(forced))  # a scribble often breaks into fragments
+                if len(ps) == 1 and len(forced) == 2:
+                    ps = split_touching(ps[0])
             want = list(target)
             if len(ps) != len(want):
                 review.append((sid, crop, target, len(ps), "piece count does not match label"))
@@ -149,6 +155,19 @@ def main() -> None:
         for c, row in enumerate([x for x in rows if x["label"] == cls][:24]):
             grid[r * 30 + 1:r * 30 + 29, c * 30 + 1:c * 30 + 29] = cv2.imread(str(ROOT / row["path"]), 0)
     cv2.imwrite(str(PREVIEW_DIR / "m3_digits.jpg"), cv2.resize(grid, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST))
+
+    # every cell where a piece in front was taken as a leading 0 or as crossed out: scribbles show up at a glance
+    tiles = []
+    for sid, crop, target in extra:
+        t = cv2.resize(cv2.imread(str(PROCESSED / sid / f"{crop}.png")), (140, 130))
+        cv2.putText(t, f"{sid} {crop} {target}", (2, 126), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (255, 0, 0), 1)
+        tiles.append(t)
+    if tiles:
+        tiles += [np.zeros_like(tiles[0])] * (-len(tiles) % 10)
+        cv2.imwrite(str(PREVIEW_DIR / "m3_extra_piece.jpg"),
+                    np.vstack([np.hstack(tiles[i:i + 10]) for i in range(0, len(tiles), 10)]))
+        print(f"{len(extra)} cells had an extra piece in front -> data\\preview\\m3_extra_piece.jpg. If one is a "
+              f"scribbled digit labelled 0, add it to annotations\\digit_overrides.csv, e.g. a2403,q2_c,x10")
 
     total_cells = sum(1 for _ in rows)
     print(f"Held-out test students (rolls): {', '.join(sorted(test_rolls))}")

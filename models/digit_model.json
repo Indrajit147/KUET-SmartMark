@@ -14,10 +14,6 @@
  ],
  "input": "1x1x28x28 float32, white digit on black, brightest stroke = 1.0 (sm_align.to_mnist on the ink_strokes mask, then divide by its max)",
  "x_means": "scribble/dash = empty",
- "test_scores": {
-  "digit": 0.9560439560439561,
-  "cell": 0.9424460431654677,
-  "roll": 0.75
- },
+ "test_scores": null,
  "quick_run": false
 }

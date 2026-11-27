@@ -20,6 +20,7 @@ data/preview/m8_extra.jpg
 models/backup_pre_m8/
 # real cover photos and everything made from them: students' roll numbers and marks stay off GitHub
 data/raw/
+data/raw_ct/
 data/processed/
 data/preview/m2/
 data/preview/m5/
@@ -38,3 +39,6 @@ reports/review_answers.json
 reports/m2_evaluation.txt
 reports/m5_evaluation.txt
 annotations/SmartMark_labels.xlsx
+annotations/SmartMark_CT_labels.xlsx
+reports/ct_evaluation.txt
+data/preview/ct/

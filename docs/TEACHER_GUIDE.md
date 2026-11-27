@@ -8,9 +8,18 @@ WHAT YOU NEED
 - The SmartMark folder. Open it and double-click SmartMark.exe. No internet and no installation needed.
 - Photos of the covers (JPG or PNG), all in one folder.
 
-TAKING THE PHOTOS
-- Use the SmartMark covers: Set A (questions 1-4) and Set B (questions 5-8). Other cover designs are not recognised.
+TERM FINAL OR CLASS TEST
+- At the top left choose "Term final" or "Class test" before scanning. SmartMark remembers the choice.
+- Term final: the SmartMark answer-script covers, Set A (questions 1-4) and Set B (questions 5-8).
   Marks written in the other set's rows (Q5-8 on Set A, Q1-4 on Set B) are ignored.
+- Class test: the "SmartMark - Class Test" cover. Write the mark in the two Mark boxes, one digit per box,
+  tens then units: 07, 15, 20. The highest class-test mark is 20; anything above is flagged.
+  The workbook has one row per cover (Roll No., Mark), sorted by roll. Scan one class test per batch.
+- A cover scanned in the wrong mode is refused with a note saying which mode to switch to.
+- Each mode keeps its own last scan and its own answers, so switching does not lose anything.
+
+TAKING THE PHOTOS
+- Only the SmartMark covers are recognised.
 - Lay the cover flat, take the photo from straight above, and fit the whole page in the picture.
 - Avoid strong shadows or glare over the marks table and the roll-number boxes.
 - Any pen colour works (red, black, blue, green) if it shows clearly; write inside the boxes. Any background is fine.

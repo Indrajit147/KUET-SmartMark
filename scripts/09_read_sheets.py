@@ -49,6 +49,8 @@ FULL_PAGE_PX = 3000
 MIN_PAGE_PX = 1475
 LOWRES_THRESHOLD = 0.95
 MARK_CELLS = [f"q{q}_{c}" for q in range(1, 9) for c in "abcd"]
+# report + preview names: the app switches between this reader and 09b (Class Test) by these
+SHEETS_CSV, CELLS_CSV, PREVIEW_SUB = "m5_sheets.csv", "m5_cells.csv", "m5"
 
 
 def classify(net, m: np.ndarray) -> np.ndarray:
@@ -268,7 +270,7 @@ def read_one(net, t, path: Path, sid: str, threshold: float = CONF_THRESHOLD) ->
         {"status": "fail", "reasons": ["cannot open image"], "section": "", "roll": "", "cells": {}}
     res["file"] = str(path)
     if res["status"] != "fail":
-        preview(sid, res, PREVIEW_DIR / "m5" / f"{sid}.jpg")
+        preview(sid, res, PREVIEW_DIR / PREVIEW_SUB / f"{sid}.jpg")
         save_crops(sid, res)
     return res
 
@@ -284,13 +286,13 @@ def write_reports(results: dict, threshold: float = CONF_THRESHOLD) -> list[str]
         if r["status"] != "fail":
             r["status"] = "review" if r["reasons"] or r.get("flagged") else "ok"
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
-    with (REPORT_DIR / "m5_sheets.csv").open("w", encoding="utf-8-sig", newline="") as f:
+    with (REPORT_DIR / SHEETS_CSV).open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(["scan_id", "file", "status", "section", "roll_no", "flagged_cells", "reasons", *MARK_CELLS])
         for sid, r in results.items():
             w.writerow([sid, r["file"], r["status"], r["section"], r["roll"], " ".join(r.get("flagged", [])),
                         "; ".join(r["reasons"]), *[r["cells"].get(c, {}).get("value", "") for c in MARK_CELLS]])
-    with (REPORT_DIR / "m5_cells.csv").open("w", encoding="utf-8-sig", newline="") as f:
+    with (REPORT_DIR / CELLS_CSV).open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(["scan_id", "cell", "value", "confidence", "flag", "note"])
         for sid, r in results.items():
@@ -308,7 +310,7 @@ def run(files: list[Path], ids: dict, threshold: float = CONF_THRESHOLD, progres
     """Read every photo, write the reports/crops/previews, return the summary lines.
     progress(i, n, line) is called after each photo (the app uses it for its progress bar)."""
     net, t = load_model()
-    (PREVIEW_DIR / "m5").mkdir(parents=True, exist_ok=True)
+    (PREVIEW_DIR / PREVIEW_SUB).mkdir(parents=True, exist_ok=True)
     results = {}
     for n, path in enumerate(files, start=1):
         t0 = time.time()

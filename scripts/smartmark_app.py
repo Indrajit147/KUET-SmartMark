@@ -1,4 +1,4 @@
-r"""SmartMark - teacher app (Milestone 7).
+r"""SmartMark - teacher app (Milestone 7). "Term final" / "Class test" switch at the top left: 09 + 10 or 09b + 10b.
 
     .venv\Scripts\python.exe scripts\smartmark_app.py      (or SmartMark.exe after build_exe.bat)
 
@@ -33,13 +33,22 @@ from PIL import Image, ImageTk
 from common import PREVIEW_DIR, REPORT_DIR, ROOT
 from sm_camera import AutoShutter, Camera, FolderWatch, PhoneUpload, find_cover, read_image
 
-reader = import_module("09_read_sheets")
-excel = import_module("10_fill_excel")
-
 PROCESSED = ROOT / "data" / "processed"
-ANSWERS = REPORT_DIR / "review_answers.json"
 CORRECTIONS = REPORT_DIR / "teacher_corrections.csv"
-MAX_MARK = 35
+MODE_FILE = REPORT_DIR / "app_mode.txt"
+# the two cover forms: reader module, Excel module, highest mark, answers file, default photo folder
+FORMS = {"Term final": ("09_read_sheets", "10_fill_excel", 35, "review_answers.json", "raw"),
+         "Class test": ("09b_read_ct", "10b_ct_excel", 20, "review_answers_ct.json", "raw_ct")}
+
+
+def set_mode(name: str) -> None:
+    """Switch every reader / Excel / answers reference below to one cover form (they share function names)."""
+    global reader, excel, MAX_MARK, ANSWERS, MODE, RAW
+    r, e, MAX_MARK, a, raw = FORMS[name]
+    reader, excel, ANSWERS, MODE, RAW = import_module(r), import_module(e), REPORT_DIR / a, name, ROOT / "data" / raw
+
+
+set_mode("Term final")
 WATCH = "Phone photos (watch a folder)"   # phone's own camera, synced to a laptop folder
 PHONE = "Phone browser (no app needed)"   # phone opens a SmartMark page and sends each full-resolution photo
 
@@ -64,7 +73,7 @@ def reason_kind(reason: str) -> str:
 def load_items() -> list[dict]:
     """Everything the teacher must look at: flagged cells, unsure roll numbers / section letters, odd pages."""
     items = []
-    for s in _read("m5_sheets.csv"):
+    for s in _read(reader.SHEETS_CSV):
         if s["status"] == "fail":
             continue  # cannot be fixed on screen - listed as 'retake' in the summary
         read_dir = PROCESSED / s["scan_id"] / "read"
@@ -74,12 +83,12 @@ def load_items() -> list[dict]:
                 continue
             images = {"roll": [read_dir / "roll_row.png"],
                       "section": [read_dir / "letter.png"],
-                      "sheet": [PREVIEW_DIR / "m5" / f"{s['scan_id']}.jpg"]}[kind]
+                      "sheet": [PREVIEW_DIR / reader.PREVIEW_SUB / f"{s['scan_id']}.jpg"]}[kind]
             read = {"roll": s["roll_no"], "section": s["section"], "sheet": ""}[kind]
             items.append({"kind": kind, "scan_id": s["scan_id"], "cell": kind, "read": read, "conf": "",
                           "why": "; ".join(why), "images": [str(p) for p in images], "answer": None})
-    for c in _read("m5_cells.csv"):
-        if c["flag"] and c["cell"].startswith("q"):
+    for c in _read(reader.CELLS_CSV):
+        if c["flag"] and c["cell"] in reader.MARK_CELLS:
             items.append({"kind": "cell", "scan_id": c["scan_id"], "cell": c["cell"], "read": c["value"],
                           "conf": c["confidence"], "why": c["flag"],
                           "images": [str(PROCESSED / c["scan_id"] / "read" / f"{c['cell']}.png")], "answer": None})
@@ -112,7 +121,7 @@ def validate(kind: str, text: str) -> tuple[str | None, str]:
 
 def apply_answers(items: list[dict]) -> int:
     """Write the teacher's answers into the reports (checked items stop being flagged). Returns how many."""
-    sheets, cells = _read("m5_sheets.csv"), _read("m5_cells.csv")
+    sheets, cells = _read(reader.SHEETS_CSV), _read(reader.CELLS_CSV)
     by_sheet = {s["scan_id"]: s for s in sheets}
     by_cell = {(c["scan_id"], c["cell"]): c for c in cells}
     log, done = [], 0
@@ -138,8 +147,8 @@ def apply_answers(items: list[dict]) -> int:
         s["flagged_cells"] = " ".join(c["cell"] for c in cells if c["scan_id"] == s["scan_id"] and c["flag"])
         if s["status"] != "fail":
             s["status"] = "review" if s["flagged_cells"] or s["reasons"] else "ok"
-    _write("m5_sheets.csv", sheets, list(sheets[0]))
-    _write("m5_cells.csv", cells, list(cells[0]))
+    _write(reader.SHEETS_CSV, sheets, list(sheets[0]))
+    _write(reader.CELLS_CSV, cells, list(cells[0]))
     if log:
         new = not CORRECTIONS.exists()
         with CORRECTIONS.open("a", encoding="utf-8-sig", newline="") as f:
@@ -176,7 +185,7 @@ class PageViewer(ctk.CTkToplevel):
         super().__init__(master)
         self.title(f"Cover {sid} - what SmartMark read")
         self.geometry("760x900")
-        path = PREVIEW_DIR / "m5" / f"{sid}.jpg"
+        path = PREVIEW_DIR / reader.PREVIEW_SUB / f"{sid}.jpg"
         if path.exists():
             ctk.CTkLabel(self, text="", image=ctk_image(str(path), (720, 840), 1.0)).pack(padx=16, pady=16)
         else:
@@ -202,22 +211,24 @@ class SmartMarkApp(ctk.CTk):
 
         side = ctk.CTkFrame(self, width=230, corner_radius=0)
         side.grid(row=0, column=0, sticky="nsw")
-        side.grid_rowconfigure(7, weight=1)
+        side.grid_rowconfigure(8, weight=1)
         ctk.CTkLabel(side, text="SmartMark", font=ctk.CTkFont(size=26, weight="bold")).grid(row=0, column=0, padx=24, pady=(28, 0), sticky="w")
         ctk.CTkLabel(side, text="Marks from cover photos\nstraight into Excel", justify="left",
-                     text_color=("gray35", "gray70")).grid(row=1, column=0, padx=24, pady=(2, 24), sticky="w")
+                     text_color=("gray35", "gray70")).grid(row=1, column=0, padx=24, pady=(2, 14), sticky="w")
+        self.mode = ctk.CTkSegmentedButton(side, values=list(FORMS), command=self.switch_mode)
+        self.mode.grid(row=2, column=0, padx=14, pady=(0, 16), sticky="ew")
         self.nav = {}
         for r, (key, label) in enumerate([("scan", "1   Scan a folder"), ("camera", "2   Live camera"),
                                           ("review", "3   Check flagged"), ("covers", "4   All covers"),
-                                          ("export", "5   Export Excel")], start=2):
+                                          ("export", "5   Export Excel")], start=3):
             b = ctk.CTkButton(side, text=label, anchor="w", height=40, corner_radius=8, fg_color="transparent",
                               text_color=("gray10", "gray90"), hover_color=("gray80", "gray28"),
                               font=ctk.CTkFont(size=14), command=lambda k=key: self.show(k))
             b.grid(row=r, column=0, padx=14, pady=3, sticky="ew")
             self.nav[key] = b
-        ctk.CTkLabel(side, text="Appearance").grid(row=8, column=0, padx=24, sticky="w")
+        ctk.CTkLabel(side, text="Appearance").grid(row=9, column=0, padx=24, sticky="w")
         ctk.CTkOptionMenu(side, values=["System", "Light", "Dark"], width=180,
-                          command=lambda m: ctk.set_appearance_mode(m)).grid(row=9, column=0, padx=24, pady=(4, 24))
+                          command=lambda m: ctk.set_appearance_mode(m)).grid(row=10, column=0, padx=24, pady=(4, 24))
 
         self.pages = {k: ctk.CTkFrame(self, fg_color="transparent") for k in self.nav}
         for p in self.pages.values():
@@ -234,7 +245,37 @@ class SmartMarkApp(ctk.CTk):
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         self.current = ""
         self.show("scan")
-        self.after(200, self.load_last)
+        last = MODE_FILE.read_text(encoding="utf-8").strip() if MODE_FILE.exists() else ""
+        self.mode.set(last if last in FORMS else MODE)
+        self.after(200, lambda: self.switch_mode(self.mode.get()))
+
+    def switch_mode(self, name: str):
+        """Term final <-> Class test: stop the camera batch, then show that form's last scan."""
+        if self.cam:
+            self.cam_toggle()
+        if name != MODE:
+            self.cam_session, self.cam_results, self.cam_order, self.cam_model = "", {}, [], None
+            self.cam_render_list()
+            self.cam_last.configure(text="No cover taken yet.")
+            self.cam_chip.configure(text="", fg_color="transparent")
+        set_mode(name)
+        REPORT_DIR.mkdir(parents=True, exist_ok=True)
+        MODE_FILE.write_text(name, encoding="utf-8")
+        cur = Path(self.folder.get())
+        if not cur.exists() or cur.parent == ROOT / "data":  # leave a folder the teacher chose alone
+            self.folder.set(str(RAW if RAW.exists() else Path.home() / "Pictures"))
+        self.scan_title.configure(text=f"Scan {name.lower()} covers")
+        self.items, self.i = [], 0
+        for n in (self.n_total, self.n_ok, self.n_check, self.n_fail):
+            n.configure(text="-")
+        self.log.delete("1.0", "end")
+        self.next_btn.pack_forget()
+        self.bar.set(0)
+        self.scan_msg.set("Ready.")
+        self.result.pack_forget()
+        self.load_last()
+        self.refresh_list()
+        self.show(self.current or "scan")
 
     # ---------------------------------------------------------------- navigation
     def show(self, key: str):
@@ -249,6 +290,15 @@ class SmartMarkApp(ctk.CTk):
         elif key == "export":
             self.render_export()
 
+    @staticmethod
+    def what(s: dict) -> str:
+        """One cover in a line: section + roll (term final) or roll + mark (class test); s = report row or result."""
+        roll = s.get("roll_no", s.get("roll")) or "?"
+        if MODE == "Class test":
+            mark = s["mark"] if "mark" in s else s.get("cells", {}).get("mark", {}).get("value", "")
+            return f"Roll {roll:7s}  Mark {mark or '?'}"
+        return f"Section {s['section'] or '?'}  Roll {roll}"
+
     def stat_card(self, parent, col, title, colour):
         card = ctk.CTkFrame(parent, corner_radius=14)
         card.grid(row=0, column=col, padx=(0 if col == 0 else 12, 0), sticky="ew")
@@ -261,7 +311,8 @@ class SmartMarkApp(ctk.CTk):
     # ---------------------------------------------------------------- 1. scan
     def _build_scan(self):
         p = self.pages["scan"]
-        ctk.CTkLabel(p, text="Scan cover photos", font=self.f_title).pack(anchor="w")
+        self.scan_title = ctk.CTkLabel(p, text="Scan cover photos", font=self.f_title)
+        self.scan_title.pack(anchor="w")
         ctk.CTkLabel(p, text="Choose the folder with the photos of the answer-script covers, then press Scan.",
                      text_color=("gray35", "gray70")).pack(anchor="w", pady=(2, 16))
         card = ctk.CTkFrame(p, corner_radius=14)
@@ -341,7 +392,7 @@ class SmartMarkApp(ctk.CTk):
     def load_last(self, after_scan: bool = False):
         """Fill the dashboard and review list from the last scan's reports."""
         try:
-            sheets = _read("m5_sheets.csv")
+            sheets = _read(reader.SHEETS_CSV)
             self.items = load_items()
         except FileNotFoundError:
             return
@@ -355,7 +406,7 @@ class SmartMarkApp(ctk.CTk):
                           + (f"{left} item(s) need a look." if left else "Nothing to check - go to Export."))
         if not self.log.get("1.0", "end").strip():
             for s in sheets:
-                line = f"{s['scan_id']}: {s['status']:6s} section {s['section'] or '?'} roll {s['roll_no'] or '?':7s} {s['reasons']}"
+                line = f"{s['scan_id']}: {s['status']:6s} {self.what(s)}  {s['reasons']}"
                 self.log.insert("end", line + "\n", s["status"])
         self.next_btn.pack(anchor="e", pady=(12, 0))
         self.i = next((k for k, it in enumerate(self.items) if it["answer"] is None), 0)
@@ -453,7 +504,7 @@ class SmartMarkApp(ctk.CTk):
                 self.cam_url.insert(0, folder)
 
     def live_book(self) -> Path:
-        return excel.OUT_DIR / f"SmartMark_live_{self.cam_session}.xlsx"
+        return ROOT / "output" / f"SmartMark_{'CT_' if MODE == 'Class test' else ''}live_{self.cam_session}.xlsx"
 
     def cam_new_batch(self):
         if self.cam_busy:
@@ -643,7 +694,7 @@ class SmartMarkApp(ctk.CTk):
         self.cam_chip.configure(text={"ok": "OK", "review": "CHECK", "fail": "RETAKE"}[r["status"]],
                                 fg_color=CHIP[r["status"]])
         flagged = len(r.get("flagged", []))
-        text = (f"{sid}:  Section {r['section'] or '?'}   Roll {r['roll'] or '?'}"
+        text = (f"{sid}:  {self.what(r)}"
                 + (f"   -  {flagged} mark(s) to check" if flagged else "")
                 + (f"\n{'; '.join(r['reasons'])}" if r["reasons"] else "")
                 + ("\nRetake this cover." if r["status"] == "fail" else "")
@@ -686,7 +737,7 @@ class SmartMarkApp(ctk.CTk):
             row.pack(fill="x", pady=1)
             ctk.CTkLabel(row, text={"ok": "OK", "review": "CHECK", "fail": "RETAKE"}[r["status"]], width=64,
                          corner_radius=6, fg_color=CHIP[r["status"]], text_color="white").pack(side="left", padx=(0, 8))
-            ctk.CTkLabel(row, text=f"{sid}   {r['section'] or '?'}   {r['roll'] or 'roll ?'}", anchor="w").pack(side="left")
+            ctk.CTkLabel(row, text=f"{sid}   {self.what(r)}", anchor="w").pack(side="left")
         n = len(self.cam_order)
         self.cam_count.configure(text=f"{n} cover{'s' if n != 1 else ''} in this batch")
 
@@ -795,7 +846,8 @@ class SmartMarkApp(ctk.CTk):
             self.keep_btn.configure(text="Keep")
             return
         it = self.items[self.i]
-        label = {"cell": f"Mark {it['cell'].upper().replace('_', '')}", "roll": "Roll number",
+        label = {"cell": "Mark" if it["cell"] == "mark" else f"Mark {it['cell'].upper().replace('_', '')}",
+                 "roll": "Roll number",
                  "section": "Section letter", "sheet": "Whole page"}[it["kind"]]
         self.where.configure(text=f"Cover {it['scan_id']}  ·  {label}      ({self.i + 1} / {len(self.items)})")
         self.read_lbl.configure(text=it["read"] or ("(blank)" if it["kind"] != "sheet" else ""))
@@ -881,7 +933,7 @@ class SmartMarkApp(ctk.CTk):
         for w in self.cover_list.winfo_children():
             w.destroy()
         try:
-            sheets = _read("m5_sheets.csv")
+            sheets = _read(reader.SHEETS_CSV)
         except FileNotFoundError:
             ctk.CTkLabel(self.cover_list, text="Nothing scanned yet.").pack(pady=20)
             return
@@ -894,8 +946,7 @@ class SmartMarkApp(ctk.CTk):
             ctk.CTkLabel(row, text={"ok": "OK", "review": "CHECK", "fail": "RETAKE"}[s["status"]], width=74,
                          corner_radius=8, fg_color=CHIP[s["status"]], text_color="white").pack(side="left", padx=10, pady=8)
             ctk.CTkLabel(row, text=s["scan_id"], font=self.f_head, width=70, anchor="w").pack(side="left")
-            ctk.CTkLabel(row, text=f"Section {s['section'] or '?'}    Roll {s['roll_no'] or '?'}", width=230,
-                         anchor="w").pack(side="left")
+            ctk.CTkLabel(row, text=self.what(s), width=230, anchor="w").pack(side="left")
             flagged = len(s["flagged_cells"].split())
             note = "; ".join(filter(None, [f"{flagged} mark(s) to check" if flagged else "", s["reasons"]]))
             ctk.CTkLabel(row, text=note, anchor="w", text_color=("gray35", "gray70")).pack(side="left", fill="x", expand=True)
@@ -905,9 +956,8 @@ class SmartMarkApp(ctk.CTk):
     def _build_export(self):
         p = self.pages["export"]
         ctk.CTkLabel(p, text="Export to Excel", font=self.f_title).pack(anchor="w")
-        ctk.CTkLabel(p, text="One row per student (Section A and B covers merged by roll number), each section = best 3 "
-                             "of its 4 questions, Final = A + B. Totals are live formulas.",
-                     text_color=("gray35", "gray70"), wraplength=900, justify="left").pack(anchor="w", pady=(2, 16))
+        self.export_about = ctk.CTkLabel(p, text="", text_color=("gray35", "gray70"), wraplength=900, justify="left")
+        self.export_about.pack(anchor="w", pady=(2, 16))
         card = ctk.CTkFrame(p, corner_radius=14)
         card.pack(fill="x")
         self.export_info = ctk.CTkLabel(card, text="", font=self.f_head, anchor="w", justify="left")
@@ -924,6 +974,11 @@ class SmartMarkApp(ctk.CTk):
                       command=lambda: self.open_path(self.book.parent if self.book else None)).pack(side="left", padx=8)
 
     def render_export(self):
+        self.export_about.configure(text=(
+            f"One row per cover, sorted by roll number: Roll No. and Mark (out of {MAX_MARK}). One class test per "
+            "workbook." if MODE == "Class test" else
+            "One row per student (Section A and B covers merged by roll number), each section = best 3 of its 4 "
+            "questions, Final = A + B. Totals are live formulas."))
         left = sum(i["answer"] is None for i in self.items)
         self.export_info.configure(
             text=("All flagged items are checked - ready to export." if not left else

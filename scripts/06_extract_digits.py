@@ -24,8 +24,11 @@ import shutil
 import cv2
 import numpy as np
 
+from importlib import import_module
+
 from common import ANNOTATION_DIR, LABELS_CSV, PREVIEW_DIR, REPORT_DIR, ROOT, SECTION_QUESTIONS
-from sm_align import INK_DARK, has_loop, ink_strokes, ink_height, join_fragments, pieces, split_touching, to_mnist
+from sm_align import (CT_TEMPLATE_DIR, INK_DARK, INK_REF_CONTRAST, align_sheet, has_loop, ink_height, ink_mask,
+                      ink_strokes, join_fragments, load_template, page_contrast, pieces, split_touching, to_mnist)
 
 PROCESSED = ROOT / "data" / "processed"
 OUT = ROOT / "data" / "digits"
@@ -71,6 +74,44 @@ def noted_cells(note: str) -> set[str]:
         if part:
             found[q].add(part.lower())
     return {f"q{q}_{p}" for q, parts in found.items() for p in (parts or "abcd")}
+
+
+def extract_ct(rows: list, review: list) -> None:
+    """Class Test covers (annotations\\SmartMark_CT_labels.xlsx, verified rows): every roll box and both mark boxes,
+    cut from the aligned photo with the reader's own ink masks. Always training data (test on a separate set)."""
+    ct = import_module("09b_read_ct")
+    labels = ct.load_labels()
+    if not labels:
+        return
+    photos = {p.stem: p for p in ct.RAW_CT.iterdir()} if ct.RAW_CT.exists() else {}
+    t = load_template(CT_TEMPLATE_DIR)
+    for sid, lab in sorted(labels.items()):
+        img = cv2.imread(str(photos[sid])) if sid in photos else None
+        a = align_sheet(img, t) if img is not None else {"ok": False}
+        if not a["ok"]:
+            review.append((sid, "page", "", 0, "CT photo missing or not aligned"))
+            continue
+        warp, named = a["warp"], a["named"]
+        dark = INK_DARK * min(1.0, page_contrast(warp, named) / INK_REF_CONTRAST)
+        roll = lab["roll_no"] if len(lab["roll_no"]) == 7 else ""
+        targets = [(f"roll_{k + 1}", roll[k] if roll else "") for k in range(7)]
+        targets += [("mark_1", lab["mark_1"]), ("mark_2", lab["mark_2"])]
+        for crop, target in targets:
+            if target not in CLASSES:
+                continue  # an empty box teaches nothing
+            x0, y0, x1, y1 = named[crop]
+            colour = warp[y0:y1, x0:x1]
+            ps = pieces(ink_strokes(colour, ink_mask(colour, dark), dark))
+            if not ps:
+                review.append((sid, crop, target, 0, "no ink in a CT box labelled with a digit"))
+                continue
+            folder = OUT / "train" / target
+            folder.mkdir(parents=True, exist_ok=True)
+            name = f"ct{sid}_{crop}_0.png"
+            cv2.imwrite(str(folder / name), to_mnist(np.bitwise_or.reduce(ps)))  # one digit per box: pieces joined
+            rows.append({"path": (folder / name).relative_to(ROOT).as_posix(), "label": target, "split": "train",
+                         "scan_id": f"ct{sid}", "roll_no": lab["roll_no"], "crop": crop, "position": 0,
+                         "source": "roll" if crop.startswith("roll") else "mark"})
 
 
 def main() -> None:
@@ -138,6 +179,9 @@ def main() -> None:
                              "scan_id": sid, "roll_no": lab["roll_no"], "crop": crop, "position": k,
                              "source": "roll" if crop.startswith("roll") else "mark"})
 
+    n_term = len(rows)
+    extract_ct(rows, review)
+    print(f"Class Test covers: {len(rows) - n_term} digits added")
     OUT.mkdir(parents=True, exist_ok=True)
     with (OUT / "index.csv").open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))

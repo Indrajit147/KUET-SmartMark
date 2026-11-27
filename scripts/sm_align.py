@@ -20,6 +20,7 @@ import numpy as np
 from common import ROOT
 
 TEMPLATE_DIR = ROOT / "templates" / "smartmark_cover_v1"
+CT_TEMPLATE_DIR = ROOT / "templates" / "smartmark_ct_v1"  # Class Test cover: roll boxes + 2 mark boxes, no grid
 MATCH_SCALE = 0.4          # template is matched at 40% size (992 x 1403)
 PHOTO_MATCH_SIDE = 1600    # photo long side used for matching
 LINE_SEARCH = 40           # px (300 dpi) searched either side of each template line
@@ -51,7 +52,8 @@ SUSPECT_MIN_INK = 150      # ink score at or above this = something is written i
 def page_contrast(warp: np.ndarray, named: dict) -> float:
     """Paper brightness minus the darkest 1% (printed grid) around the marks table: falls when the photo is
     dull or out of focus, which weakens pen strokes the same way."""
-    qb = np.array([b for n, b in named.items() if n.startswith("q")])
+    qb = np.array([b for n, b in named.items() if n.startswith("q")] or  # Class Test: the roll and mark boxes
+                  [b for n, b in named.items() if n.startswith(("roll", "mark"))])
     x0, y0 = max(int(qb[:, 0].min()) - 20, 0), max(int(qb[:, 1].min()) - 20, 0)
     g = cv2.cvtColor(warp[y0:int(qb[:, 3].max()) + 20, x0:int(qb[:, 2].max()) + 20], cv2.COLOR_BGR2GRAY)
     return float(np.median(g) - np.percentile(g, 1))
@@ -180,38 +182,43 @@ def _snap(mask: np.ndarray, positions: list[int], axis: str, span: tuple[int, in
 def refine_lines(warp_gray: np.ndarray, t: Template) -> tuple[dict, dict]:
     L = t.regions["lines"]
     h, v = line_masks(warp_gray)
-    gx0, gx1 = L["grid_x"][0], L["grid_x"][-1]
-    gy0, gy1 = L["grid_y"][0], L["grid_y"][-1]
-    rx0, rx1 = L["roll_x"][0], L["roll_x"][-1]
-    ry0, ry1 = L["roll_y"][0], L["roll_y"][-1]
+    groups = []  # (key, mask, axis, span across the lines, min fraction of the span that must be line)
+    for box, frac_y, frac_x, inset in (("grid", 0.2, 0.2, 20), ("roll", 0.3, 0.4, 10), ("mark", 0.3, 0.4, 10)):
+        if f"{box}_x" not in L:
+            continue  # the term-final cover has no mark boxes, the Class Test cover no grid
+        x0, x1, y0, y1 = L[f"{box}_x"][0], L[f"{box}_x"][-1], L[f"{box}_y"][0], L[f"{box}_y"][-1]
+        groups += [(f"{box}_y", h, "y", (x0 + 20, x1 - 20), frac_y), (f"{box}_x", v, "x", (y0 + inset, y1 - inset), frac_x)]
     out, stats_found, all_offsets = {}, 0, []
-    for key, mask, axis, span, frac in (
-        ("grid_y", h, "y", (gx0 + 20, gx1 - 20), 0.2),
-        ("grid_x", v, "x", (gy0 + 20, gy1 - 20), 0.2),
-        ("roll_y", h, "y", (rx0 + 20, rx1 - 20), 0.3),
-        ("roll_x", v, "x", (ry0 + 10, ry1 - 10), 0.4),
-    ):
+    for key, mask, axis, span, frac in groups:
         snapped, n, offs = _snap(mask, L[key], axis, span, frac)
         out[key] = snapped
         stats_found += n
         all_offsets += offs
-    total = sum(len(L[k]) for k in ("grid_y", "grid_x", "roll_y", "roll_x"))
+    total = sum(len(L[g[0]]) for g in groups)
     stats = {"lines_found": stats_found, "lines_total": total,
              "max_line_offset_px": int(max((abs(o) for o in all_offsets), default=99))}
     return out, stats
 
 
 def boxes_from_lines(lines: dict) -> dict:
-    gx, gy, rx, ry = lines["grid_x"], lines["grid_y"], lines["roll_x"], lines["roll_y"]
+    rx, ry = lines["roll_x"], lines["roll_y"]
     i = CELL_INSET
-    cells = {f"q{q + 1}_{c}": [gx[ci + 1] + i, gy[q + 1] + i, gx[ci + 2] - i, gy[q + 2] - i]
-             for q in range(8) for ci, c in enumerate("abcd")}
+    cells = {}
+    if "grid_x" in lines:
+        gx, gy = lines["grid_x"], lines["grid_y"]
+        cells = {f"q{q + 1}_{c}": [gx[ci + 1] + i, gy[q + 1] + i, gx[ci + 2] - i, gy[q + 2] - i]
+                 for q in range(8) for ci, c in enumerate("abcd")}
+    if "mark_x" in lines:  # Class Test: one digit per box, tens then units
+        mx, my = lines["mark_x"], lines["mark_y"]
+        cells = {f"mark_{k + 1}": [mx[k] + i, my[0] + i, mx[k + 1] - i, my[1] - i] for k in range(len(mx) - 1)}
     roll = [[rx[k] + i, ry[0] + i, rx[k + 1] - i, ry[1] - i] for k in range(7)]
     return {"cells": cells, "roll_boxes": roll}
 
 
 def classify_letter(warp_gray: np.ndarray, t: Template) -> tuple[str | None, dict]:
     """Which printed section letter (A/B) is on the sheet, by template matching."""
+    if "letter_box" not in t.regions:
+        return None, {}
     x0, y0, x1, y1 = t.regions["letter_box"]
     pad = 40
     region = warp_gray[max(0, y0 - pad):y1 + pad, max(0, x0 - pad):x1 + pad]
@@ -254,7 +261,7 @@ def align_sheet(img: np.ndarray, t: Template) -> dict:
     """Photo -> page flattened onto the template, every crop box, section letter and quality reasons.
     Returns {"ok": False, "reason": ...} when the cover is not recognised."""
     Hm, inliers, good = find_homography(img, t)
-    if Hm is None or inliers < MIN_INLIERS:
+    if Hm is None or inliers < t.regions.get("min_inliers", MIN_INLIERS):  # CT cover: sparse print, lower
         return {"ok": False, "inliers": inliers, "reason": "cover not recognised - retake photo"}
     W, H = t.regions["canvas"]
     warp = cv2.warpPerspective(img, Hm, (W, H), flags=cv2.INTER_LINEAR, borderValue=(255, 255, 255))
@@ -267,11 +274,12 @@ def align_sheet(img: np.ndarray, t: Template) -> dict:
         reasons.append(f"only {lstats['lines_found']}/{lstats['lines_total']} printed lines found")
     if lstats["max_line_offset_px"] > MAX_LINE_OFFSET_OK:
         reasons.append(f"lines up to {lstats['max_line_offset_px']} px off template")
-    if letter is None:
+    if letter is None and t.letters:  # the Class Test cover has no section letter
         reasons.append("section letter unclear")
     named = {f"roll_{k + 1}": b for k, b in enumerate(boxes["roll_boxes"])}
     named.update(boxes["cells"])
-    named["letter"] = t.regions["letter_box"]
+    if "letter_box" in t.regions:
+        named["letter"] = t.regions["letter_box"]
     corners = cv2.perspectiveTransform(np.float32([[[0, 0]], [[0, H]], [[W, 0]], [[W, H]]]), np.linalg.inv(Hm))
     c = corners.reshape(-1, 2)
     page_px = float((np.linalg.norm(c[1] - c[0]) + np.linalg.norm(c[3] - c[2])) / 2)  # page height in the photo

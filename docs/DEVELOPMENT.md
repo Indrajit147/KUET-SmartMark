@@ -93,6 +93,17 @@ Rebuild only if the cover design changes (export the new design as full-page JPG
 
 Common photo problems and how they are handled: `docs\IMAGE_ISSUES.md`.
 
+The Class Test cover has its own template, `templates\smartmark_ct_v1\` (7 roll boxes + 2 mark boxes, tens and
+units; no grid, no section letter), built from `FrontSheet\SmartMark_Class_Test_Cover.png` (rendered at 300 dpi
+from the PDF next to it - the command is in the script's docstring, needs `pip install pypdfium2` once):
+
+```bat
+.venv\Scripts\python.exe scripts\build_template_ct.py
+```
+
+The blank CT cover has few printed features (~430, the term-final one ~6x more), so its `regions.json` sets
+`"min_inliers": 30` (real photos match 36-190; term-final photos match at most ~21 and are refused).
+
 ## 7 — Align and crop every scan (Milestone 2)
 
 ```bat
@@ -300,6 +311,27 @@ Photos are kept in `data\captures\<batch>\`.
 - **Photo quality matters**: take photos in good light and let the phone focus. Dull and blurred copies were last
   tested at full resolution with the red-ink reader (1-3 confident digit mistakes).
 Needs a Python with Tkinter (the python.org installer's "tcl/tk" option).
+
+## 13b — Class tests
+
+Photos in `data\raw_ct\` (file name = scan id, e.g. `2501.jpg`). Labels in `annotations\SmartMark_CT_labels.xlsx`
+(copy `SmartMark_CT_label_template.xlsx`; kept out of git): one row per photo - `scan`, `roll_no` (as written),
+`mark_1`, `mark_2` (the tens and units box: a digit, `x` for a crossed-out digit, empty for an empty box),
+`label_status`. Only `verified` rows are used.
+
+```bat
+.venv\Scripts\python.exe scripts\09b_read_ct.py --selftest
+.venv\Scripts\python.exe scripts\09b_read_ct.py                 (or a folder of CT photos)
+.venv\Scripts\python.exe scripts\10b_ct_excel.py
+```
+
+- `06_extract_digits.py` adds every verified CT roll box and mark box to the training digits (always training;
+  test on a separate photo set), so step 10 trains one model for both covers.
+- `09b` writes `reports\ct_sheets.csv`, `ct_cells.csv`, `ct_evaluation.txt` (against the labels) and
+  `data\preview\ct\`. Rules: low confidence, mark above 20, empty mark boxes, two digits in one box or only the tens
+  box filled -> flagged; a crossed-out digit is read as empty.
+- `10b` writes `output\SmartMark_CT_<date>_<time>.xlsx`: one row per cover (Roll No., Mark), Review and Covers sheets.
+- The app's "Term final / Class test" switch picks 09 + 10 or 09b + 10b; each keeps its own reports and answers.
 
 ## 14 — SmartMark.exe for teachers (Milestone 7)
 

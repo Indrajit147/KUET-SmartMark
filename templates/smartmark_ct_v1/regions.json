@@ -1,0 +1,35 @@
+{
+ "form": "SmartMark Class Test cover",
+ "canvas": [
+  2480,
+  3508
+ ],
+ "dpi": 300,
+ "reference": "SmartMark_Class_Test_Cover",
+ "lines": {
+  "roll_y": [
+   356,
+   511
+  ],
+  "roll_x": [
+   1437,
+   1561,
+   1683,
+   1805,
+   1928,
+   2049,
+   2170,
+   2302
+  ],
+  "mark_y": [
+   586,
+   784
+  ],
+  "mark_x": [
+   1948,
+   2124,
+   2302
+  ]
+ },
+ "min_inliers": 30
+}

@@ -34,3 +34,13 @@ Run `scripts\02_import_xlsx_labels.py` after saving; it splits each row into one
 
 Have a second person verify at least a few rows independently if possible. Do not share student-identifying
 screenshots publicly.
+
+## Class Test covers
+
+1. Copy `SmartMark_CT_label_template.xlsx` to `SmartMark_CT_labels.xlsx` (kept out of git).
+2. One row per photo in `data\raw_ct\`: `scan` = file name without `.jpg` (e.g. `2501`),
+   `roll_no` = the 7 digits **as written** on the cover (even if the student wrote it wrong).
+3. `mark_1` = what is in the tens box, `mark_2` = what is in the units box: one digit, `x` if it is crossed out
+   or scribbled, empty if the box is empty. "07" -> `0`, `7`.
+4. Set `label_status` to `verified` once checked; leave doubtful rows `in_progress` (they are not trained on) and
+   say why in `notes`.

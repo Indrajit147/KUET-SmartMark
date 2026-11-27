@@ -1,11 +1,11 @@
-"""Milestone 2: align every scan to the template, crop roll boxes + mark cells, isolate red ink.
+"""Milestone 2: align every scan to the template, crop roll boxes + mark cells, isolate pen ink.
 
 Usage:  .venv\\Scripts\\python.exe scripts\\04_align_and_crop.py [--only a001 b002 ...]
 
 Writes, per scan (data\\processed\\<scan_id>\\):
   aligned.jpg              the photo flattened onto the 300-dpi template canvas
-  roll_1..7.png, q1_a..q8_d.png, letter.png, header_roll.png      colour crops
-  mask\\*.png               red-ink masks of the same crops (white = red ink)
+  roll_1..7.png, q1_a..q8_d.png, letter.png      colour crops
+  mask\\*.png               ink masks of the same crops (white = pen ink, any colour)
   sheet.json               alignment quality, detected section letter, per-crop ink stats
 And:
   reports\\m2_alignment.csv   one row per scan  (status ok / review / fail)
@@ -23,7 +23,8 @@ import cv2
 import numpy as np
 
 from common import (LABELS_CSV, PREVIEW_DIR, REPORT_DIR, ROOT, assign_scan_ids, list_raw_images)
-from sm_align import FILLED_MIN_INK, align_sheet, ink_stats, load_template, red_mask
+from sm_align import (INK_DARK, INK_REF_CONTRAST, SUSPECT_MIN_INK, align_sheet, ink_mask, ink_stats, load_template,
+                      page_contrast)
 
 PROCESSED = ROOT / "data" / "processed"
 
@@ -41,7 +42,7 @@ def load_labels() -> dict:
 
 
 def preview(scan_id, crops, filled, letter, status):
-    """Crops arranged like the sheet: roll row on top, 8x4 grid below, red-ink coverage tinted."""
+    """Crops arranged like the sheet: roll row on top, 8x4 grid below, ink tinted."""
     tile = 120
     canvas = np.full((tile * 10 + 60, tile * 7, 3), 255, np.uint8)
     cv2.putText(canvas, f"{scan_id}  section={letter or '?'}  {status}", (6, 36), 0, 1.0, (0, 0, 0), 2)
@@ -94,23 +95,24 @@ def main() -> None:
         warp, inliers, good, lines, lstats = a["warp"], a["inliers"], a["matches"], a["lines"], a["lstats"]
         letter, letter_scores, reasons, named = a["letter"], a["letter_scores"], a["reasons"], a["named"]
         crops, filled, ink = {}, {}, {}
+        dark = INK_DARK * min(1.0, page_contrast(warp, named) / INK_REF_CONTRAST)  # as in 09_read_sheets
         for name, box in named.items():
             c = crop(warp, box)
-            m = red_mask(c)
+            m = ink_mask(c, dark)
             crops[name] = (c, m)
             px, score = ink_stats(m)
-            ink[name] = {"red_px": px, "ink_score": score}
-            filled[name] = score >= FILLED_MIN_INK
+            ink[name] = {"ink_px": px, "ink_score": score}
+            filled[name] = score >= SUSPECT_MIN_INK
             cv2.imwrite(str(out / f"{name}.png"), c)
             cv2.imwrite(str(out / "mask" / f"{name}.png"), m)
         cv2.imwrite(str(out / "aligned.jpg"), warp, [cv2.IMWRITE_JPEG_QUALITY, 90])
 
         roll_filled = sum(filled[f"roll_{k + 1}"] for k in range(7))
         if roll_filled < 7:
-            reasons.append(f"roll boxes: only {roll_filled}/7 written - read the header roll / ask teacher")
+            reasons.append(f"roll boxes: only {roll_filled}/7 written - ask the teacher")
         status = "ok" if not reasons else "review"
         info = {"scan_id": sid, "source": path.relative_to(ROOT).as_posix(), "status": status, "reasons": reasons,
-                "inliers": inliers, "matches": good, **lstats, "section_letter": letter,
+                "inliers": inliers, "matches": good, **lstats, "section_letter": letter, "ink_dark": dark,
                 "letter_scores": letter_scores, "lines": lines, "ink": ink,
                 "filled": {k: bool(v) for k, v in filled.items()}}
         (out / "sheet.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
@@ -124,7 +126,7 @@ def main() -> None:
                            "label_section": lab["section"] if lab else "", "roll_boxes_written": roll_filled,
                            "seconds": f"{time.time() - t0:.1f}"})
         for name in list(named):
-            if name in ("letter", "header_roll"):
+            if name == "letter":
                 continue
             label = ""
             if lab and name.startswith("q"):
@@ -133,7 +135,7 @@ def main() -> None:
                 roll = lab.get("roll_no", "").strip()
                 k = int(name.split("_")[1]) - 1
                 label = roll[k] if len(roll) == 7 else ""
-            cell_rows.append({"scan_id": sid, "crop": name, "red_px": ink[name]["red_px"],
+            cell_rows.append({"scan_id": sid, "crop": name, "ink_px": ink[name]["ink_px"],
                               "ink_score": ink[name]["ink_score"], "filled": int(filled[name]),
                               "label": label, "has_label": int(lab is not None)})
         print(f"{sid}: {status:6s} inliers={inliers:4d} lines={lstats['lines_found']}/{lstats['lines_total']} "

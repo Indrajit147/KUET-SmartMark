@@ -1,8 +1,9 @@
-# KUET SmartMark
+# SmartMark
 
 **Read handwritten marks from exam answer-script covers and fill the marks spreadsheet automatically.**
 
-SmartMark takes a photo of a KUET answer-script cover, finds the 7-digit roll number and the handwritten marks
+SmartMark takes a photo of a SmartMark answer-script cover ([Set A](FrontSheet/SmartMark_Front_Sheet_Set_A.jpg),
+[Set B](FrontSheet/SmartMark_Front_Sheet_Set_B.jpg)), finds the 7-digit roll number and the handwritten marks
 in the 8 × 4 marks table, and writes them into an Excel workbook. Anything it is not sure about is flagged for
 the teacher to confirm instead of being guessed. It runs fully offline on an ordinary Windows laptop.
 
@@ -43,28 +44,25 @@ flowchart LR
 2. **Ink detection**: pen ink of any colour is separated from the paper by how dark it is inside each box.
    Fainter marks, such as print showing through from the back of the page, are ignored.
 3. **Digit reading**: a small convolutional network (pre-trained on 280,000 EMNIST digits plus synthetic
-   scribbles, fine-tuned on real cover digits) reads each digit or marks it as crossed out. It runs through
+   scribbles, fine-tuned on real handwritten mark digits) reads each digit or marks it as crossed out. It runs through
    OpenCV's DNN module from an ONNX file, so the app does not need PyTorch.
 4. **Safety checks**: confidence threshold (0.85 by default, 0.95 for small photos), mark-range and section
    rules, and a check that no cell holding dark writing is ever reported as blank.
 
 ## Results
 
-Measured on the 48 demo covers in this repository. The held-out test set is 6 students (12 covers) never
-used for training.
+The cover design changed to the SmartMark Set A / Set B sheets in `FrontSheet/`. Real photos of filled-in
+sheets are still to be collected, so for now:
 
 | Measure | Result |
 |---|---|
-| Digit accuracy, held-out students | 98.2 % (270 digits) |
-| Mark-cell accuracy, held-out students | 96.5 % (144 cells) |
-| Roll-number accuracy, held-out students | 100 % (12 covers) |
-| Wrong values that were **not** flagged, all 48 covers, full-resolution photos | **0** of 541 (5 wrong, all flagged) |
-| Values flagged for checking, full-resolution photos | about 1 in 30 |
-| Wrong values not flagged, covers shrunk to 1080p size (also dull, blurred and heavily compressed copies) | **0** |
-| Values flagged for checking at 1080p size | about 1 in 3 |
+| Simulated phone photos of the new sheets (80 covers: 4 pen colours, tilted, 1600-4000 px page, blurred, dull, JPEG-70) | all aligned; section letter right on 80/80 |
+| Mark cells right on those photos | 96.3 % (1,005 of 1,044); 1 wrong and not flagged |
+| Roll numbers right | 73 of 80; the other 7 flagged |
+| Earlier cover design, 48 real photos (6 held-out students never used for training) | 0 wrong values unflagged at the 0.85 threshold |
 
-Flag rates were measured at the earlier 0.80 threshold; 0.85 flags slightly more. The demo covers come from a
-small number of writers, so accuracy on new handwriting is still to be confirmed (milestone M8).
+The simulated covers use public EMNIST handwriting pasted into the blank sheets, so they check the template
+and alignment, not accuracy on real writers (milestone M8b).
 
 ## Getting started
 
@@ -78,7 +76,7 @@ small number of writers, so accuracy on new handwriting is still to be confirmed
 Requirements: Windows 10/11, a standard Python 3.10–3.14 (not the free-threaded build) with Tkinter (python.org installer, "tcl/tk" option).
 
 ```bat
-cd /d E:\path\to\KUET-SmartMark
+cd /d E:\path\to\SmartMark
 py -3 -m venv .venv
 .venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements.txt
 .venv\Scripts\python.exe scripts\smartmark_app.py
@@ -114,7 +112,7 @@ use good light. Any clearly visible pen colour works.
 ## Project structure
 
 ```
-KUET-SmartMark/
+SmartMark/
 ├── scripts/
 │   ├── smartmark_app.py       teacher app (CustomTkinter)
 │   ├── sm_align.py            alignment, cell geometry, ink detection, digit segmentation
@@ -124,10 +122,11 @@ KUET-SmartMark/
 │   ├── 06-08_*.py             digit dataset, public digits, model training
 │   ├── 09_read_sheets.py      end-to-end reader (confidence threshold: CONF_THRESHOLD)
 │   └── 10_fill_excel.py       marks workbook
-├── templates/kuet_cover_v1/   cover template and region map
+├── FrontSheet/                blank Set A / Set B covers to print
+├── templates/smartmark_cover_v1/  cover template and region map (scripts/build_template.py)
 ├── models/                    digit reader (ONNX + PyTorch weights)
-├── annotations/               labels for the demo covers (Excel is the source of truth)
-├── data/raw/                  48 demo cover photos
+├── annotations/               label workbook for your cover photos (Excel is the source of truth)
+├── data/raw/                  your cover photos (kept out of git)
 ├── docs/                      teacher guide, development guide, photo issues
 ├── reports/                   evaluation reports
 └── build_exe.bat              builds SmartMark.exe
@@ -146,11 +145,12 @@ The full pipeline (labelling, training, evaluation, every script and its outputs
 - [x] M5 End-to-end reading with safety flags
 - [x] M6 Excel marks workbook
 - [x] M7 Teacher app, live capture and `SmartMark.exe`
-- [ ] M8 Pilot with teachers on new scripts; retrain with covers from 10–20 new writers
+- [x] M8a Touching digits and pen strike-outs, any pen colour, new SmartMark cover design
+- [ ] M8b Collect 20–30 real filled-in SmartMark covers, label them, retrain and re-measure
 
 ## Limitations
 
-- Built for one cover design (KUET answer script). A new design needs a new template (`scripts/build_template.py`).
+- Built for one cover design (SmartMark Set A / Set B). A new design needs a new template (`scripts/build_template.py`).
 - Pen colours other than red have had little testing on real covers; very pale writing may be missed.
 - The digit reader has so far been trained and tested on a small number of writers.
 - Low-resolution photos (below about 1,475 px page height) are refused and must be retaken.

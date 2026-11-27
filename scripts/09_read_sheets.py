@@ -183,14 +183,13 @@ def preview(sid, res, path):
 
 
 def save_crops(sid: str, res: dict) -> None:
-    """Crops the Excel review sheet shows: every flagged cell, the roll-box row and the written roll on the cover."""
+    """Crops the Excel review sheet shows: every flagged cell, the roll-box row and the section letter."""
     out = ROOT / "data" / "processed" / sid / "read"
     shutil.rmtree(out, ignore_errors=True)  # no stale crops from an earlier run
     out.mkdir(parents=True, exist_ok=True)
     warp, named = res["warp"], res["named"]
     boxes = {c: named[c] for c in res["flagged"]}
     boxes["roll_row"] = [named["roll_1"][0], named["roll_1"][1], named["roll_7"][2], named["roll_7"][3]]
-    boxes["header_roll"] = named["header_roll"]
     boxes["letter"] = named["letter"]
     for name, (x0, y0, x1, y1) in boxes.items():
         cv2.imwrite(str(out / f"{name}.png"), warp[y0:y1, x0:x1])

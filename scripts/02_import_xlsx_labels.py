@@ -1,4 +1,4 @@
-"""Copy labels from annotations/KUET_SmartMark_label_template.xlsx into annotations/sheet_labels.csv.
+"""Copy labels from annotations/SmartMark_label_template.xlsx into annotations/sheet_labels.csv.
 
 The Excel sheet is the place you type labels; sheet_labels.csv is what the validator
 (and later milestones) read. Rows are matched to images by file name (a001.jpg),

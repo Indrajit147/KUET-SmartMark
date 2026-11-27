@@ -18,3 +18,21 @@ data/external/strikethrough/
 data/digits/public_extra.npz
 data/preview/m8_extra.jpg
 models/backup_pre_m8/
+# real cover photos and everything made from them: students' roll numbers and marks stay off GitHub
+data/raw/
+data/processed/
+data/preview/m2/
+data/preview/m5/
+data/preview/contact_sheet.jpg
+data/preview/m3_digits.jpg
+data/preview/m4_mistakes.jpg
+data/digits/train/
+data/digits/test/
+data/digits/index.csv
+annotations/sheet_labels*.csv
+annotations/digit_overrides.csv
+output/
+reports/*.csv
+reports/review_answers.json
+reports/m2_evaluation.txt
+reports/m5_evaluation.txt

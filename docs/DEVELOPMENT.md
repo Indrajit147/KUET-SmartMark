@@ -27,7 +27,9 @@ The virtual environment lives inside this folder on E:, so nothing is installed 
 
 ## 2 — Place scans
 
-Copy your scans to `data\raw\`. Do NOT overwrite or modify originals. Subfolders are allowed (`data\raw\section_A\`, ...).
+Print the blank covers in `FrontSheet\` (Set A for questions 1-4, Set B for 5-8), fill them in, photograph them
+and copy the photos to `data\raw\`. Do NOT overwrite or modify originals. `data\raw\`, everything made from it
+and the label CSVs are in `.gitignore`, because they hold students' roll numbers and marks. Subfolders are allowed (`data\raw\section_A\`, ...).
 
 Naming convention: `a###.jpg` for Section A covers and `b###.jpg` for Section B covers. The validator uses the first letter to catch a wrong `section` value.
 
@@ -47,7 +49,7 @@ Generated files:
 
 ## 4 — Label in Excel, then import
 
-Read `annotations\LABELING_GUIDE.md`, then type labels in `annotations\KUET_SmartMark_label_template.xlsx`
+Read `annotations\LABELING_GUIDE.md`, then type labels in `annotations\SmartMark_label_template.xlsx`
 (one row per scan; `relative_path` or `scan_id` must name the image, e.g. `a001`). Save, then:
 
 ```bat
@@ -77,14 +79,15 @@ A student has one Section A cover and one Section B cover with the same roll num
 So a script is identified by **roll_no + section**, never roll_no alone. Every later step (merging, the final
 marks spreadsheet) must key on both.
 
-## 6 — Template and region map (Milestone 1, already built)
+## 6 — Template and region map (Milestone 1, rebuilt for the SmartMark cover)
 
-`templates\kuet_cover_v1\` holds the alignment template made from photo a012 (there was no blank PDF),
-the region map `regions.json` (7 roll boxes, the 8x4 marks grid, the A/B letter, the header roll field)
-and `regions_preview.jpg` showing those regions. Rebuild only if the cover design changes:
+`templates\smartmark_cover_v1\` holds the alignment template made from the blank Set A cover
+(`FrontSheet\SmartMark_Front_Sheet_Set_A.jpg`), the region map `regions.json` (7 roll boxes, the 8x4 marks grid,
+the A/B letter) and `regions_preview.jpg` showing those regions; the B letter comes from the Set B cover.
+Rebuild only if the cover design changes (export the new design as full-page JPG/PNG images first):
 
 ```bat
-.venv\Scripts\python.exe scripts\build_template.py --ref a012 --ref-b b012
+.venv\Scripts\python.exe scripts\build_template.py
 ```
 
 Common photo problems and how they are handled: `docs\IMAGE_ISSUES.md`.
@@ -97,11 +100,11 @@ Common photo problems and how they are handled: `docs\IMAGE_ISSUES.md`.
 .venv\Scripts\python.exe scripts\05_evaluate_m2.py
 ```
 
-- `data\processed\<scan_id>\`: aligned page, 7 roll-box crops, 32 mark-cell crops, red-ink masks (`mask\`), `sheet.json`.
-- `data\preview\m2\<scan_id>.jpg`: crops laid out like the sheet, red ink tinted, written cells boxed green — check these by eye.
+- `data\processed\<scan_id>\`: aligned page, 7 roll-box crops, 32 mark-cell crops, ink masks (`mask\`), `sheet.json`.
+- `data\preview\m2\<scan_id>.jpg`: crops laid out like the sheet, ink tinted, written cells boxed green — check these by eye.
 - `reports\m2_alignment.csv`: per scan `ok` / `review` / `fail` with the reason (e.g. empty roll boxes).
 - `reports\m2_evaluation.txt`: the M2 exit-gate check against your labels.
-- About 1–2 seconds per photo on a laptop CPU (48 photos in under 2 minutes).
+- About 1–2 seconds per photo on a laptop CPU.
 
 ## 8 — Digit dataset from your sheets (Milestone 3)
 
@@ -116,6 +119,8 @@ Common photo problems and how they are handled: `docs\IMAGE_ISSUES.md`.
 - Cells it cannot match go to `reports\m3_review.csv`. Fix a cell by adding a line to
   `annotations\digit_overrides.csv` (`scan_id,crop,labels,why`, e.g. `b008,q7_c,x4,...`).
 - Test set = 6 whole students held out (fixed random choice), never used for training.
+- `08_train_digits.py` needs this step. Until the new SmartMark covers are labelled, the model in `models\`
+  (fine-tuned on the earlier cover's digits) is used as it is.
 - Visual check: `data\preview\m3_digits.jpg`.
 
 ## 9 — Public digit datasets (Milestone 3)
@@ -278,7 +283,7 @@ Photos are kept in `data\captures\<batch>\`.
   full-resolution photo (`/photoaf.jpg`, focus first).
 - **Resolution rule**: the cover's page must be at least 1475 px tall in the picture (a whole cover filling a
   1080p frame, phone held upright, is ~1500 px). Below 3000 px digits need 0.95 confidence (`LOWRES_THRESHOLD`)
-  instead of `CONF_THRESHOLD`. On the 48 demo covers shrunk to 1500 px, about 1 in 4 values is flagged (about
+  instead of `CONF_THRESHOLD`. On the 48 photos of the earlier cover design shrunk to 1500 px, about 1 in 4 values is flagged (about
   1 in 20 at full resolution) and none is wrong and unflagged. The 1475 px floor was set with the earlier red-ink
   reader and has not been retested. A cell is not called blank while it holds fainter writing beside a darker
   speck - it is flagged "faint writing - check" instead. Writing below the darkness cut-off (`INK_DARK`, e.g. light

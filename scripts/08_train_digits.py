@@ -321,7 +321,7 @@ def main() -> None:
         report.append(f"ONNX export FAILED ({type(exc).__name__}: {exc}) - weights kept in models\\digit_cnn.pt")
     (MODELS / "digit_model.json").write_text(json.dumps({
         "classes": CLASSES, "input": "1x1x28x28 float32, white digit on black, brightest stroke = 1.0 "
-        "(sm_align.to_mnist on the full_strokes mask, then divide by its max)", "x_means": "scribble/dash = empty",
+        "(sm_align.to_mnist on the ink_strokes mask, then divide by its max)", "x_means": "scribble/dash = empty",
         "test_scores": {k: final[k] for k in ("digit", "cell", "roll")}, "quick_run": args.quick}, indent=1))
 
     report.insert(0, f"M4 training {'(QUICK CHECK - not a real result)' if args.quick else ''} "

@@ -9,6 +9,7 @@ WHAT YOU NEED
 - Photos of the covers (JPG or PNG), all in one folder.
 
 TAKING THE PHOTOS
+- Use the SmartMark covers: Set A (questions 1-4) and Set B (questions 5-8). Other cover designs are not recognised.
 - Lay the cover flat, take the photo from straight above, and fit the whole page in the picture.
 - Avoid strong shadows or glare over the marks table and the roll-number boxes.
 - Any pen colour works (red, black, blue, green) if it shows clearly; write inside the boxes. Any background is fine.

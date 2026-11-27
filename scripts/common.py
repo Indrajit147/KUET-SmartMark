@@ -1,4 +1,4 @@
-"""Shared paths, field names and helpers for the KUET SmartMark scripts (stdlib only)."""
+"""Shared paths, field names and helpers for the SmartMark scripts (stdlib only)."""
 from __future__ import annotations
 
 import re
@@ -12,7 +12,7 @@ PREVIEW_DIR = ROOT / "data" / "preview"
 REPORT_DIR = ROOT / "reports"
 ANNOTATION_DIR = ROOT / "annotations"
 LABELS_CSV = ANNOTATION_DIR / "sheet_labels.csv"
-LABELS_XLSX = ANNOTATION_DIR / "KUET_SmartMark_label_template.xlsx"
+LABELS_XLSX = ANNOTATION_DIR / "SmartMark_label_template.xlsx"
 SUPPORTED = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
 MARKS = [f"q{i}_{part}" for i in range(1, 9) for part in "abcd"]

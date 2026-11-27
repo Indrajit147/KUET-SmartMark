@@ -1,4 +1,4 @@
-# KUET SmartMark labeling rules
+# SmartMark labeling rules
 
 Label only copies of original scans you are authorized to use. Keep images and CSV private.
 
@@ -31,6 +31,6 @@ Label 10–12 sheets, including both sections if represented. Have a second pers
 
 Rows created by the script have `label_status=unlabeled`; blank mark cells in those rows mean *not labeled yet*, not that all questions were unanswered.
 
-Type labels in `KUET_SmartMark_label_template.xlsx` and run `scripts\02_import_xlsx_labels.py` to rebuild `sheet_labels.csv`; don't edit the CSV by hand. Keep `roll_no` as a text cell in Excel so leading zeros are never lost.
+Type labels in `SmartMark_label_template.xlsx` and run `scripts\02_import_xlsx_labels.py` to rebuild `sheet_labels.csv`; don't edit the CSV by hand. Keep `roll_no` as a text cell in Excel so leading zeros are never lost.
 
 A script is identified by **roll_no + section** (each student has one A and one B cover with the same roll).

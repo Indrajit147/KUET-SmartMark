@@ -72,7 +72,7 @@ def load_items() -> list[dict]:
             why = [r for r in s["reasons"].split("; ") if r and reason_kind(r) == kind]
             if not why:
                 continue
-            images = {"roll": [read_dir / "roll_row.png", read_dir / "header_roll.png"],
+            images = {"roll": [read_dir / "roll_row.png"],
                       "section": [read_dir / "letter.png"],
                       "sheet": [PREVIEW_DIR / "m5" / f"{s['scan_id']}.jpg"]}[kind]
             read = {"roll": s["roll_no"], "section": s["section"], "sheet": ""}[kind]
@@ -187,7 +187,7 @@ class PageViewer(ctk.CTkToplevel):
 class SmartMarkApp(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.title("SmartMark - KUET answer-script reader")
+        self.title("SmartMark - answer-script reader")
         self.geometry("1280x800")
         self.minsize(1100, 700)
         self.q: queue.Queue = queue.Queue()

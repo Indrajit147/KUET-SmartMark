@@ -1,4 +1,4 @@
-"""Alignment, cell geometry and red-ink helpers for KUET SmartMark (Milestone 2).
+"""Alignment, cell geometry and ink helpers for SmartMark (Milestone 2).
 
 Pipeline for one photo:
   1. SIFT features of the photo are matched to the printed parts of the template
@@ -19,7 +19,7 @@ import numpy as np
 
 from common import ROOT
 
-TEMPLATE_DIR = ROOT / "templates" / "kuet_cover_v1"
+TEMPLATE_DIR = ROOT / "templates" / "smartmark_cover_v1"
 MATCH_SCALE = 0.4          # template is matched at 40% size (992 x 1403)
 PHOTO_MATCH_SIDE = 1600    # photo long side used for matching
 LINE_SEARCH = 40           # px (300 dpi) searched either side of each template line
@@ -27,7 +27,6 @@ CELL_INSET = 6             # px trimmed inside the snapped lines
 MIN_INLIERS = 60
 MAX_LINE_OFFSET_OK = 25     # px: printed lines further than this from the template = review
 MIN_PIECE = 60              # red px: smaller ink pieces are specks
-FILLED_MIN_INK = 120        # ink score (see ink_stats) at or above this = something is written
 
 
 def line_masks(gray: np.ndarray, length: int = 120) -> tuple[np.ndarray, np.ndarray]:
@@ -38,37 +37,7 @@ def line_masks(gray: np.ndarray, length: int = 120) -> tuple[np.ndarray, np.ndar
     return h, v
 
 
-def red_mask(bgr: np.ndarray, dark: int = 6, red: int = 5) -> np.ndarray:
-    """255 where the pixel is red/pink pen ink.
-
-    Thin pen strokes in a phone photo are only faintly red (saturation ~20-60), so the
-    test is relative to the paper around them: the pixel must be darker than the local
-    paper AND redder than it, with a red hue. Black print, grid lines, shadows and
-    black/blue handwriting fail the 'redder' test and are ignored.
-    """
-    img = bgr.astype(np.int16)
-    b, g, r = img[..., 0], img[..., 1], img[..., 2]
-    redness = r - (g + b) // 2
-    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    k = 31 if min(gray.shape[:2]) > 31 else (min(gray.shape[:2]) // 2) * 2 - 1
-    paper = cv2.medianBlur(gray, max(k, 3)).astype(np.int16)
-    paper_red = cv2.medianBlur(np.clip(redness + 128, 0, 255).astype(np.uint8), max(k, 3)).astype(np.int16) - 128
-    hue = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)[..., 0]
-    m = ((gray.astype(np.int16) < paper - dark) & (redness > paper_red + red) & ((hue <= 20) | (hue >= 160)))
-    m = m.astype(np.uint8) * 255
-    return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
-
-
-def full_strokes(bgr: np.ndarray, strict: np.ndarray) -> np.ndarray:
-    """Whole pen strokes for reading digits: faint red pixels kept only where they connect to
-    confident ink (hysteresis). red_mask alone keeps just the darker parts of faint strokes."""
-    loose = cv2.bitwise_or(red_mask(bgr, dark=2, red=2), strict)
-    _, lab = cv2.connectedComponents(loose)
-    keep = np.unique(lab[strict > 0])
-    return np.isin(lab, keep[keep > 0]).astype(np.uint8) * 255
-
-
-# Reading takes ink of ANY pen colour inside a box (red_mask above only serves the M2/M3 scripts and the template).
+# Ink of ANY pen colour inside a box is read; 04 and 06 use the same masks, so training digits look like read ones.
 # Darkness is measured in each pixel's weakest colour channel, where coloured pens are darkest. A cell's ink must
 # also be at least INK_REL as dark as its darkest ink: that drops print showing through from the back of the page.
 # Tuned on the 48 demo covers (as photographed, in grey, and shrunk / dull / blurred / JPEG-70 at 1500 px).
@@ -104,7 +73,7 @@ def ink_mask(bgr: np.ndarray, dark: float, rel: float = INK_REL) -> np.ndarray:
 
 
 def ink_strokes(bgr: np.ndarray, strict: np.ndarray, dark: float) -> np.ndarray:
-    """full_strokes() for ink_mask: fainter pixels kept only where they connect to confident ink. No INK_REL here:
+    """Whole pen strokes for reading digits: fainter pixels kept only where they connect to confident ink. No INK_REL here:
     the soft edges of strokes and faint strike-out lines are what the digit model was trained to see."""
     # shortcut: print showing through that touches a stroke is read with it; retrain on ink_mask crops if it matters
     loose = cv2.bitwise_or(ink_mask(bgr, dark / 2, rel=0), strict)
@@ -259,9 +228,9 @@ def classify_letter(warp_gray: np.ndarray, t: Template) -> tuple[str | None, dic
 
 
 def ink_stats(mask: np.ndarray) -> tuple[int, int]:
-    """(red pixels, ink score) for a cell mask.
+    """(ink pixels, ink score) for a cell mask.
 
-    Ink score = red pixels in the biggest piece of writing, after joining broken
+    Ink score = ink pixels in the biggest piece of writing, after joining broken
     faint strokes (7x7 closing). Pieces that only poke in from a cell edge (the tail
     of a digit written in the neighbouring cell) are ignored: they touch the border
     and reach less than 30% into the cell.
@@ -303,7 +272,6 @@ def align_sheet(img: np.ndarray, t: Template) -> dict:
     named = {f"roll_{k + 1}": b for k, b in enumerate(boxes["roll_boxes"])}
     named.update(boxes["cells"])
     named["letter"] = t.regions["letter_box"]
-    named["header_roll"] = t.regions["header_roll_box"]
     corners = cv2.perspectiveTransform(np.float32([[[0, 0]], [[0, H]], [[W, 0]], [[W, H]]]), np.linalg.inv(Hm))
     c = corners.reshape(-1, 2)
     page_px = float((np.linalg.norm(c[1] - c[0]) + np.linalg.norm(c[3] - c[2])) / 2)  # page height in the photo
@@ -315,7 +283,7 @@ def align_sheet(img: np.ndarray, t: Template) -> dict:
 # ---- splitting a cell into single digits (used by 06 for training data and 09 for reading) ----
 def pieces(mask: np.ndarray) -> list[np.ndarray]:
     """Ink pieces left-to-right, each as a full-size mask. Edge intrusions dropped.
-    Only a 3x3 join: full_strokes already repairs faint strokes, and a bigger join fuses close digits ("10")."""
+    Only a 3x3 join: ink_strokes already repairs faint strokes, and a bigger join fuses close digits ("10")."""
     h, w = mask.shape
     joined = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(joined)

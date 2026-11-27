@@ -117,7 +117,7 @@ def build(out: "Path | None" = None) -> "Path":
                 read_dir = ROOT / "data" / "processed" / s["scan_id"] / "read"
                 if "roll" in s["reasons"]:
                     review.append((key, s["scan_id"], "roll number", s["roll_no"] or "(none)", "", s["reasons"],
-                                   [read_dir / "roll_row.png", read_dir / "header_roll.png"]))
+                                   [read_dir / "roll_row.png"]))
             for name, info in cells[s["scan_id"]].items():
                 if not name.startswith("q"):
                     continue

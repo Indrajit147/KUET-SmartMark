@@ -16,6 +16,7 @@ Overrides for cells the splitter gets wrong: annotations\\digit_overrides.csv  (
 from __future__ import annotations
 
 import csv
+import json
 import random
 import re
 import shutil
@@ -24,7 +25,7 @@ import cv2
 import numpy as np
 
 from common import ANNOTATION_DIR, LABELS_CSV, PREVIEW_DIR, REPORT_DIR, ROOT
-from sm_align import full_strokes, has_loop, ink_height, join_fragments, pieces, split_touching, to_mnist
+from sm_align import INK_DARK, has_loop, ink_strokes, ink_height, join_fragments, pieces, split_touching, to_mnist
 
 PROCESSED = ROOT / "data" / "processed"
 OUT = ROOT / "data" / "digits"
@@ -90,6 +91,8 @@ def main() -> None:
         if not d.exists():
             continue
         split = "test" if lab["roll_no"] in test_rolls else "train"
+        sheet = d.parent / "sheet.json"
+        dark = json.loads(sheet.read_text(encoding="utf-8")).get("ink_dark", INK_DARK) if sheet.exists() else INK_DARK
         roll_empty = "roll boxes left empty" in lab["notes"].lower()
         crops = [] if roll_empty else [(f"roll_{k + 1}", lab["roll_no"][k] if len(lab["roll_no"]) == 7 else "")
                                        for k in range(7)]
@@ -101,7 +104,7 @@ def main() -> None:
             colour = cv2.imread(str(d.parent / f"{crop}.png"))
             if strict is None or colour is None:
                 continue
-            mask = full_strokes(colour, strict)
+            mask = ink_strokes(colour, strict, dark)
             ps = pieces(mask)
             forced = overrides.get((sid, crop))
             target = forced or target

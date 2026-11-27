@@ -19,7 +19,9 @@ echo [1/3] Installing the packaging tool...
 echo [2/3] Building SmartMark.exe ^(takes a few minutes^)...
 .venv\Scripts\python.exe -m PyInstaller --noconfirm --windowed --name SmartMark --paths scripts ^
   --hidden-import 09_read_sheets --hidden-import 10_fill_excel --hidden-import 05_evaluate_m2 ^
-  --collect-all customtkinter --workpath build --distpath dist scripts\smartmark_app.py || goto :fail
+  --collect-all customtkinter --workpath build --distpath build\dist scripts\smartmark_app.py || goto :fail
+REM Built in build\dist and copied over: a rebuild must never delete the photos and results in dist\SmartMark.
+xcopy build\dist\SmartMark dist\SmartMark\ /E /I /Y /Q >nul || goto :fail
 
 echo [3/3] Adding the template, model and teacher guide...
 xcopy templates dist\SmartMark\templates\ /E /I /Y /Q >nul || goto :fail

@@ -160,6 +160,7 @@ def read_sheet(net, t, img: np.ndarray, threshold: float) -> dict:
 
 
 def preview(sid, res, path):
+    path.parent.mkdir(parents=True, exist_ok=True)  # live camera reads one photo without run()
     tile = 120
     canvas = np.full((tile * 9 + 60, tile * 7, 3), 255, np.uint8)
     cv2.putText(canvas, f"{sid}  section {res['section'] or '?'}  roll {res['roll'] or '?'}  {res['status']}",

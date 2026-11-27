@@ -105,11 +105,18 @@ class FolderWatch:
     def new_photo(self):
         """The next new photo that has finished copying (same size on two checks), or None."""
         try:
-            files = sorted((p for p in self.folder.iterdir() if p.name not in self.seen and p.is_file()),
-                           key=lambda p: p.stat().st_mtime)
+            names = [p for p in self.folder.iterdir() if p.name not in self.seen and p.suffix.lower() != ".part"]
         except OSError as exc:
             self.error, self.running = f"Cannot read the folder: {exc}", False
             return None
+        files = []
+        for p in names:
+            try:  # a file renamed or removed by the sync tool between listing and looking is not an error
+                if p.is_file():
+                    files.append((p.stat().st_mtime, p))
+            except OSError:
+                pass
+        files = [p for _, p in sorted(files, key=lambda f: f[0])]
         for p in files:
             ext = p.suffix.lower()
             if ext in (".heic", ".heif"):
@@ -118,7 +125,10 @@ class FolderWatch:
             elif ext not in (".jpg", ".jpeg", ".png") or p.name.startswith((".", "~")):
                 self.seen.add(p.name)  # sync tools' temp files and other files
             else:
-                size = p.stat().st_size
+                try:
+                    size = p.stat().st_size
+                except OSError:
+                    continue
                 if size and self.sizes.get(p.name) == size:
                     self.seen.add(p.name)
                     self.note = ""
@@ -171,6 +181,7 @@ class _PhonePage(BaseHTTPRequestHandler):
 
     def do_GET(self):
         w = self.server.watch
+        self.path = self.path.split("?")[0].split("#")[0]  # some phone browsers add ?... when they reload
         if self.path == f"/{w.token}":
             self.send_response(301)
             self.send_header("Location", f"/{w.token}/")
@@ -184,7 +195,7 @@ class _PhonePage(BaseHTTPRequestHandler):
 
     def do_POST(self):
         w = self.server.watch
-        if self.path != f"/{w.token}/upload":
+        if self.path.split("?")[0] != f"/{w.token}/upload":
             return self._send(404, "Not found")
         try:
             n = int(self.headers.get("Content-Length", "0"))

@@ -10,10 +10,10 @@ where it shows up and how the pipeline deals with it.
 | Other papers / a stack of sheets in the frame | a001, b001 | Only features matching the printed cover are used; outliers are rejected |
 | Perspective tilt and slight rotation | most photos | Homography removes it; printed grid lines are then re-found and cells snapped to them (max 15 px residual seen) |
 | Shadows / uneven light hiding some printed lines | b025 (4 of 27 lines not found) | Missing lines are placed using the offset of the lines that were found; sheet flagged only if < 75% are found |
-| Back-side print showing through the paper | faint mirrored text in many grid cells | Red-ink filter ignores grey/black ink |
-| Thin, faint red strokes (low colour saturation after JPEG) | a012, a013, b012 roll digits | Red filter is relative to the paper around each stroke, not a fixed colour |
+| Back-side print showing through the paper | faint mirrored text in many grid cells | Ink must be at least half as dark as the cell's darkest ink |
+| Thin, faint red strokes (low colour saturation after JPEG) | a012, a013, b012 roll digits | Darkness is measured against the paper around each stroke, in the weakest colour channel |
 | Writing that overflows into the neighbouring cell | a001: tail of the Q3d "4" crosses into Q4d | Ink that only pokes in from a cell edge (< 30% deep) is ignored |
-| Digits touching or crossing grid lines | b011, b014, b015 | Cells are cropped 6 px inside the snapped lines; black lines are ignored by the red filter |
+| Digits touching or crossing grid lines | b011, b014, b015 | Cells are cropped 6 px inside the snapped lines; straight lines at the cell edge are removed |
 | Leading zeros ("01", "05", "09") | a013, a014, b011, b015, b016 | Labels store the number (1, 5, 9); M3 digit splitting must expect 2 digits |
 | Crossed-out / scribbled marks | b011 Q8a-b, b026 Q1a-d, b008 Q7c (scribble beside the 4) | Detected as ink (correct for M2); M4 adds a "not a number" class |
 | A dash instead of a number | a011 Q4a | Same as crossed-out: ink, but not a number - treated as not attempted |

@@ -194,15 +194,15 @@ Result of the M8 retrain (1,500 samples per test, old -> new):
 
 | test | right | silent |
 |---|---|---|
-| single digit | 97.6% -> 97.3% | 0.5% -> 0.6% |
-| two digits apart | 97.7% -> 97.5% | 0.1% -> 0.1% |
-| crossed out (should read empty) | 19.6% -> 80.2% | 10.9% -> 3.9% |
-| touching pair | 51.7% -> 63.1% | 11.7% -> 11.8% |
+| single digit | 97.4% -> 97.1% | 0.5% -> 0.6% |
+| two digits apart | 97.7% -> 97.9% | 0.1% -> 0.1% |
+| crossed out (should read empty) | 19.0% -> 79.0% | 11.0% -> 4.1% |
+| touching pair | 51.5% -> 62.9% | 11.7% -> 11.7% |
 
 Crossed-out marks are much better. Touching pairs are read right more often, but the silent errors did not
 move: that is the next thing to fix (see "Next milestone").
 A new model replaces the old one only if step 11 still shows 0 accepted-wrong cells on the held-out students
-at the 0.85 threshold (it does: 128 accepted, 0 wrong, 14 flagged; rolls 12/12).
+at the 0.85 threshold (it does: 127 accepted, 0 wrong, 16 flagged; rolls 12/12).
 
 ## 11 — Read covers end to end (Milestone 5)
 
@@ -212,6 +212,8 @@ at the 0.85 threshold (it does: 128 accepted, 0 wrong, 14 flagged; rolls 12/12).
 ```
 
 Photo -> section letter, roll number and all 32 marks, each with a confidence. About 1-2 s per photo.
+Ink of any pen colour inside a box is read (`sm_align.ink_mask`); check it with
+`scripts\09_read_sheets.py --selftest`.
 Doubtful cells are **flagged, never guessed**: confidence below `--threshold` (default `CONF_THRESHOLD` = 0.85 at the top of the script), a mark above 35,
 a question totalling above 35, writing in the other section, crossed-out ink that still looks like a digit.
 Crossed-out / scribbled marks are read as empty. Sheets with empty or unclear roll boxes, or a repeated
@@ -275,18 +277,16 @@ Photos are kept in `data\captures\<batch>\`.
   `http://192.168.0.105:8080`). Live preview comes from `/video`; the picture that is read is the phone's
   full-resolution photo (`/photoaf.jpg`, focus first).
 - **Resolution rule**: the cover's page must be at least 1475 px tall in the picture (a whole cover filling a
-  1080p frame, phone held upright, is ~1500 px). Below 3000 px a small-photo ink test is used (darkness from the
-  sharp brightness channel, "is it red" from a smoothed colour ratio, cut-off scaled by the photo's contrast) and
-  digits need 0.95 confidence (`LOWRES_THRESHOLD`) instead of `CONF_THRESHOLD`. Tested on the 48 demo covers shrunk to 1476-1500 / 1800 / 2100 px,
-  plus dull, blurred and JPEG-70 copies: 0 wrong values unflagged; at 1300 px: 1, hence the floor.
-  Safety net at every size: a cell is never called blank while it holds dark writing of any colour
-  (sm_align.dark_ink_score >= 150) - it is flagged "dark writing but no red ink found" instead.
-  Real IP Webcam 1080p photos (6 captures of one test cover, 72 values): 0 unflagged wrong, but 47 of 72
-  flagged (the pen looks greyish there). Demo covers at 1080p size: ~1 in 3 flagged; full-resolution phone
-  photos: ~1 in 30. So for real work use the phone's own camera (phone browser or watch a folder).
-- **Photo quality also matters at full resolution**: on dull (contrast -40%) or clearly out-of-focus copies of
-  the demo photos the full-resolution path made 1-3 confident digit mistakes (0 on the normal photos). Take
-  photos in good light and let the phone focus.
+  1080p frame, phone held upright, is ~1500 px). Below 3000 px digits need 0.95 confidence (`LOWRES_THRESHOLD`)
+  instead of `CONF_THRESHOLD`. On the 48 demo covers shrunk to 1500 px, about 1 in 4 values is flagged (about
+  1 in 20 at full resolution) and none is wrong and unflagged. The 1475 px floor was set with the earlier red-ink
+  reader and has not been retested. A cell is not called blank while it holds fainter writing beside a darker
+  speck - it is flagged "faint writing - check" instead. Writing below the darkness cut-off (`INK_DARK`, e.g. light
+  pencil) is read as blank.
+  Real 1080p photos (6 captures of one test cover): 0 unflagged wrong marks, 21 cells flagged (45 with the
+  red-ink reader). For real work use the phone's own camera (phone browser or watch a folder).
+- **Photo quality matters**: take photos in good light and let the phone focus. Dull and blurred copies were last
+  tested at full resolution with the red-ink reader (1-3 confident digit mistakes).
 Needs a Python with Tkinter (the python.org installer's "tcl/tk" option).
 
 ## 14 — SmartMark.exe for teachers (Milestone 7)

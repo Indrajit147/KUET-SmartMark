@@ -2,7 +2,7 @@
 
 **Read handwritten marks from exam answer-script covers and fill the marks spreadsheet automatically.**
 
-SmartMark takes a photo of a KUET answer-script cover, finds the 7-digit roll number and the red-pen marks
+SmartMark takes a photo of a KUET answer-script cover, finds the 7-digit roll number and the handwritten marks
 in the 8 × 4 marks table, and writes them into an Excel workbook. Anything it is not sure about is flagged for
 the teacher to confirm instead of being guessed. It runs fully offline on an ordinary Windows laptop.
 
@@ -12,7 +12,7 @@ the teacher to confirm instead of being guessed. It runs fully offline on an ord
 
 - **Photo to Excel in about 1–2 seconds per cover**: section (A/B), roll number and all 32 mark cells.
 - **Flags instead of guesses**: low-confidence digits, marks above 35, question totals above 35, writing in
-  the wrong section, empty or unclear roll boxes, duplicate covers and dark writing that is not red ink.
+  the wrong section, empty or unclear roll boxes, duplicate covers and writing too faint to read.
 - **Crossed-out marks are read as empty**, and a clean correction written beside them is kept.
 - **Teacher app** with a review screen: the photo of each doubtful value, what was read, how sure, and why.
   Keep, Blank or type the right value; progress is saved as you go.
@@ -30,7 +30,7 @@ the teacher to confirm instead of being guessed. It runs fully offline on an ord
 flowchart LR
     A[Cover photo] --> B[Align to template<br/>SIFT + homography]
     B --> C[Snap grid and roll-box lines]
-    C --> D[Isolate red ink<br/>per cell]
+    C --> D[Isolate pen ink<br/>per cell]
     D --> E[Split into digits]
     E --> F[CNN digit reader<br/>0-9 + crossed-out]
     F --> G[Rule checks<br/>and confidence flags]
@@ -40,9 +40,8 @@ flowchart LR
 1. **Alignment**: SIFT features of the photo are matched to a template of the printed cover and a homography
    flattens the page onto a 300-dpi canvas. Printed lines are then located precisely, so every cell crop
    follows the real grid even on curved or tilted photos.
-2. **Red-ink detection**: ink is separated from print by being darker *and* redder than the surrounding paper.
-   Small photos (e.g. 1080p) use a variant that takes darkness from the sharp brightness channel and colour from
-   a smoothed redness ratio, because JPEG stores colour at half resolution.
+2. **Ink detection**: pen ink of any colour is separated from the paper by how dark it is inside each box.
+   Fainter marks, such as print showing through from the back of the page, are ignored.
 3. **Digit reading**: a small convolutional network (pre-trained on 280,000 EMNIST digits plus synthetic
    scribbles, fine-tuned on real cover digits) reads each digit or marks it as crossed out. It runs through
    OpenCV's DNN module from an ONNX file, so the app does not need PyTorch.
@@ -110,7 +109,7 @@ Live camera sources:
 | **IP Webcam / webcam** | Live preview with automatic capture when the cover is held still. Lower resolution, so more values are flagged. |
 
 Photo tips: lay the cover flat, photograph from straight above, fill most of the picture with the page, and
-use good light. Marks must be written in red pen.
+use good light. Any clearly visible pen colour works.
 
 ## Project structure
 
@@ -118,7 +117,7 @@ use good light. Marks must be written in red pen.
 KUET-SmartMark/
 ├── scripts/
 │   ├── smartmark_app.py       teacher app (CustomTkinter)
-│   ├── sm_align.py            alignment, cell geometry, red-ink detection, digit segmentation
+│   ├── sm_align.py            alignment, cell geometry, ink detection, digit segmentation
 │   ├── sm_camera.py           webcam / phone page / folder-watch capture
 │   ├── 01-03_*.py             dataset inventory, label import and validation
 │   ├── 04-05_*.py             alignment and cropping + evaluation
@@ -152,7 +151,7 @@ The full pipeline (labelling, training, evaluation, every script and its outputs
 ## Limitations
 
 - Built for one cover design (KUET answer script). A new design needs a new template (`scripts/build_template.py`).
-- Marks must be in red pen; other colours are flagged rather than read.
+- Pen colours other than red have had little testing on real covers; very pale writing may be missed.
 - The digit reader has so far been trained and tested on a small number of writers.
 - Low-resolution photos (below about 1,475 px page height) are refused and must be retaken.
 

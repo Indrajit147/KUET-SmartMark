@@ -33,20 +33,16 @@ import numpy as np
 
 from common import (LABELS_CSV, PREVIEW_DIR, REPORT_DIR, ROOT, SECTION_QUESTIONS, SUPPORTED, assign_scan_ids,
                     list_raw_images)
-from sm_align import (FILLED_MIN_INK, LOWRES_DARK, LOWRES_REF_CONTRAST, SUSPECT_MIN_INK, align_sheet, dark_ink_score,
-                      full_strokes, ink_stats,
-                      join_fragments, load_template, lowres_mask, lowres_strokes, page_contrast, pieces, red_mask,
-                      split_touching, to_mnist)
+from sm_align import (INK_DARK, INK_REF_CONTRAST, SUSPECT_MIN_INK, align_sheet, ink_mask, ink_stats, ink_strokes,
+                      join_fragments, load_template, page_contrast, pieces, split_touching, to_mnist)
 
 MODEL = ROOT / "models" / "digit_cnn.onnx"
 CLASSES = json.loads((ROOT / "models" / "digit_model.json").read_text(encoding="utf-8"))["classes"] \
     if (ROOT / "models" / "digit_model.json").exists() else [str(d) for d in range(10)] + ["x"]
 MAX_MARK = 35
-# Page height (pixels) in the photo. Real phone photos: 3700-4300 px. Below FULL_PAGE_PX the small-photo ink test
-# is used and digits need LOWRES_THRESHOLD confidence; below MIN_PAGE_PX the cover is refused. Measured on the 48
-# demo covers shrunk to that size (also dull / blurred / JPEG-70 copies at ~1490 px): unflagged wrong values
-# 0 at 1476-1500, 1800, 2100 px; 1 at 1300 px. About 1 in 3 values is flagged below 3000 px (1 in 30 above).
-# A whole cover in a 1080p frame (phone upright, cover filling the picture) is ~1500 px tall.
+# Page height (pixels) in the photo. Real phone photos: 3700-4300 px. Below FULL_PAGE_PX digits need
+# LOWRES_THRESHOLD confidence; below MIN_PAGE_PX the cover is refused (the floor has not been retested since
+# reading became colour independent). A whole cover in a 1080p frame (phone upright, cover filling it) is ~1500 px.
 # Digits read with less confidence than this are flagged for the teacher (0.8 = 80%). Used by the app too.
 CONF_THRESHOLD = 0.85
 FULL_PAGE_PX = 3000
@@ -66,18 +62,19 @@ def classify(net, m: np.ndarray) -> np.ndarray:
 
 
 UNREAD_INK = "ink found but nothing readable"
-NOT_RED = "dark writing but no red ink found"
+FAINT = "faint writing - check"
 
 
-def read_crop(net, colour: np.ndarray, single: bool, dark: float = LOWRES_DARK, lowres: bool = False) -> dict:
+def read_crop(net, colour: np.ndarray, single: bool, dark: float = INK_DARK) -> dict:
     """One roll box (single digit) or mark cell -> {'value', 'conf', 'note'}; value '' = empty.
-    dark: the photo's darkness cut-off (see read_sheet); lowres: use the small-photo ink test."""
-    strict = lowres_mask(colour, dark) if lowres else red_mask(colour)
-    if ink_stats(strict)[1] < FILLED_MIN_INK:
-        if dark_ink_score(colour, dark) >= SUSPECT_MIN_INK:  # never call a cell blank while something dark is in it
-            return {"value": "", "conf": 0.0, "note": NOT_RED}
+    dark: the photo's darkness cut-off (see read_sheet)."""
+    strict = ink_mask(colour, dark)
+    if ink_stats(strict)[1] < SUSPECT_MIN_INK:
+        # never call a cell blank while it holds fainter writing beside a darker speck
+        if ink_stats(ink_mask(colour, dark, rel=0))[1] >= SUSPECT_MIN_INK:
+            return {"value": "", "conf": 0.0, "note": FAINT}
         return {"value": "", "conf": 1.0, "note": ""}
-    ps = join_fragments(pieces(lowres_strokes(colour, strict, dark) if lowres else full_strokes(colour, strict)))
+    ps = join_fragments(pieces(ink_strokes(colour, strict, dark)))
     if not ps:
         return {"value": "", "conf": 0.0, "note": UNREAD_INK}
     if single:
@@ -112,9 +109,8 @@ def read_sheet(net, t, img: np.ndarray, threshold: float) -> dict:
                 "reasons": [f"photo resolution too low (page {a['page_px']:.0f} px tall, needs {MIN_PAGE_PX}+): "
                             "move the camera closer so the cover fills the picture, phone held upright"]}
     warp, named = a["warp"], a["named"]
-    dark = LOWRES_DARK * min(1.0, page_contrast(warp, named) / LOWRES_REF_CONTRAST)  # dull photo -> lower
-    lowres = a["page_px"] < FULL_PAGE_PX
-    if lowres:  # small photo: own ink test, and only very sure digits pass unflagged
+    dark = INK_DARK * min(1.0, page_contrast(warp, named) / INK_REF_CONTRAST)  # dull photo -> lower
+    if a["page_px"] < FULL_PAGE_PX:  # small photo: only very sure digits pass unflagged
         threshold = max(threshold, LOWRES_THRESHOLD)
     def crop(name):
         x0, y0, x1, y1 = named[name]
@@ -123,11 +119,11 @@ def read_sheet(net, t, img: np.ndarray, threshold: float) -> dict:
     section = a["letter"] or ""
     cells = {}
     for name in MARK_CELLS:
-        r = read_crop(net, crop(name), single=False, dark=dark, lowres=lowres)
+        r = read_crop(net, crop(name), single=False, dark=dark)
         flags = []
         if r["conf"] < threshold:
             flags.append(f"low confidence {r['conf']:.2f}")
-        if r["note"] in (UNREAD_INK, NOT_RED):
+        if r["note"] in (UNREAD_INK, FAINT):
             flags.append(r["note"])
         if r["value"] and int(r["value"]) > MAX_MARK:
             flags.append(f"mark above {MAX_MARK}")
@@ -142,7 +138,7 @@ def read_sheet(net, t, img: np.ndarray, threshold: float) -> dict:
                 if cells[f"q{q}_{c}"]["value"]:
                     cells[f"q{q}_{c}"]["flag"] = "; ".join(filter(None, [cells[f"q{q}_{c}"]["flag"],
                                                                          f"Q{q} total {sum(vals)} > {MAX_MARK}"]))
-    roll_reads = [read_crop(net, crop(f"roll_{k + 1}"), single=True, dark=dark, lowres=lowres) for k in range(7)]
+    roll_reads = [read_crop(net, crop(f"roll_{k + 1}"), single=True, dark=dark) for k in range(7)]
     roll = "".join(r["value"] for r in roll_reads)
     roll_conf = min(r["conf"] for r in roll_reads)
     if not roll:
@@ -325,11 +321,33 @@ def run(files: list[Path], ids: dict, threshold: float = CONF_THRESHOLD, progres
     return write_reports(results, threshold)
 
 
+def selftest() -> None:
+    """A drawn "10" must be read in any pen colour, with print showing through from the back ignored."""
+    net, _ = load_model()
+    paper = (215, 225, 232)
+    for name, pen in (("red", (60, 50, 180)), ("black", (40, 40, 40)), ("green", (70, 130, 40)),
+                      ("blue", (150, 70, 40))):
+        cell = np.full((126, 136, 3), paper, np.uint8)
+        cv2.putText(cell, "text", (30, 122), 0, 0.8, (190, 198, 204), 2)
+        cv2.line(cell, (40, 30), (40, 90), pen, 5, cv2.LINE_AA)
+        cv2.ellipse(cell, (85, 60), (18, 30), 0, 0, 360, pen, 5, cv2.LINE_AA)
+        got = read_crop(net, cell, single=False)
+        assert got["value"] == "10", (name, got)
+    cell = np.full((126, 136, 3), paper, np.uint8)
+    cv2.putText(cell, "text", (30, 70), 0, 1.2, (201, 211, 218), 2)
+    got = read_crop(net, cell, single=False)
+    assert got["value"] == "" and got["conf"] == 1.0, ("empty", got)
+    print("selftest ok")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("inputs", nargs="*", help="photos or folders (default: data\\raw)")
     ap.add_argument("--threshold", type=float, default=CONF_THRESHOLD)  # held-out: 0 silent errors from 0.7 up
+    ap.add_argument("--selftest", action="store_true", help="check that every pen colour is read, then exit")
     args = ap.parse_args()
+    if args.selftest:
+        return selftest()
     files, ids = collect(args.inputs)
     summary = run(files, ids, args.threshold)
     print("\n" + "\n".join(summary))

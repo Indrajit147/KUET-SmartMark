@@ -11,7 +11,7 @@ WHAT YOU NEED
 TAKING THE PHOTOS
 - Lay the cover flat, take the photo from straight above, and fit the whole page in the picture.
 - Avoid strong shadows or glare over the marks table and the roll-number boxes.
-- Marks must be in red pen. Any background is fine.
+- Any pen colour works (red, black, blue, green) if it shows clearly; write inside the boxes. Any background is fine.
 
 LIVE: PHONE BROWSER (easiest - no app to install)
 - In SmartMark: "Live camera" -> "Phone browser (no app needed)" -> Start. SmartMark shows an address such as

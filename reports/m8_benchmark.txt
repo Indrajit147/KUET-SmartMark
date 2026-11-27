@@ -1,29 +1,15 @@
 Samples: 6000 (same samples for every model)
 
-models/backup_pre_m8/digit_cnn.onnx
+E:\3-2\KUET_SmartMark_Milestone1_Starter\KUET_SmartMark_Starter\models\digit_cnn.onnx
   test                         n   right  flagged  silent  silent-empty
-  apart                     1500   97.7%     9.5%    0.1%          0.0%
-  single                    1500   97.4%     6.3%    0.5%          0.0%
-  struck                    1500   19.0%    86.0%   11.0%          0.0%
-  touching                  1500   51.5%    51.4%   11.7%          0.0%
-  struck/CROSS               221   29.9%    93.2%    4.5%          0.0%
-  struck/DIAGONAL            230    6.1%    87.8%   11.7%          0.0%
-  struck/DOUBLE_LINE         212   39.6%    82.1%    8.0%          0.0%
-  struck/SCRATCH             208   30.8%    88.0%    6.2%          0.0%
-  struck/SINGLE_LINE         220   15.5%    80.0%   17.7%          0.0%
-  struck/WAVE                208    4.8%    88.0%   12.0%          0.0%
-  struck/ZIG_ZAG             201    6.5%    82.6%   16.9%          0.0%
-
-models/digit_cnn.onnx
-  test                         n   right  flagged  silent  silent-empty
-  apart                     1500   97.9%     9.0%    0.1%          0.1%
-  single                    1500   97.1%     6.9%    0.6%          0.0%
-  struck                    1500   79.0%    33.1%    4.1%          0.0%
-  touching                  1500   62.9%    40.6%   11.7%          1.0%
-  struck/CROSS               221   89.1%    30.3%    0.9%          0.0%
-  struck/DIAGONAL            230   79.6%    39.6%    2.6%          0.0%
-  struck/DOUBLE_LINE         212   88.7%    23.1%    2.8%          0.0%
-  struck/SCRATCH             208   79.3%    40.4%    3.4%          0.0%
-  struck/SINGLE_LINE         220   73.2%    27.3%    9.5%          0.0%
-  struck/WAVE                208   71.6%    35.6%    3.8%          0.0%
-  struck/ZIG_ZAG             201   70.6%    35.8%    6.0%          0.0%
+  apart                     1500   97.6%     9.7%    0.1%          0.1%
+  single                    1500   96.9%     7.1%    0.6%          0.0%
+  struck                    1500   79.3%    36.7%    3.3%          0.0%
+  touching                  1500   61.7%    44.5%   10.5%          0.5%
+  struck/CROSS               221   90.0%    33.0%    0.9%          0.0%
+  struck/DIAGONAL            230   79.6%    38.7%    3.5%          0.0%
+  struck/DOUBLE_LINE         212   89.2%    23.6%    2.8%          0.0%
+  struck/SCRATCH             208   77.9%    49.0%    1.9%          0.0%
+  struck/SINGLE_LINE         220   76.8%    30.0%    5.9%          0.0%
+  struck/WAVE                208   70.2%    39.9%    3.4%          0.0%
+  struck/ZIG_ZAG             201   70.6%    43.3%    5.0%          0.0%

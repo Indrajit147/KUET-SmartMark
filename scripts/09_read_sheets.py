@@ -9,7 +9,7 @@ Every cell gets a value, a confidence and - if anything is doubtful - a flag. No
   - a digit below the confidence threshold                 -> flag
   - a crossed-out / scribbled mark (class x)               -> read as EMPTY (a clean number beside it counts)
   - a mark above 35, or a question totalling above 35      -> flag
-  - writing in the other section's rows                    -> flag
+  - writing in the other section's rows (A: Q5-8, B: Q1-4) -> ignored (Section A may answer only Q1-4, B only Q5-8)
   - roll boxes empty / unclear, or the same roll + section twice in a batch -> sheet flagged
 Writes:
   reports\\m5_sheets.csv   one row per photo: status ok / review / fail, section, roll, marks, reasons
@@ -119,6 +119,9 @@ def read_sheet(net, t, img: np.ndarray, threshold: float) -> dict:
     section = a["letter"] or ""
     cells = {}
     for name in MARK_CELLS:
+        if section and int(name[1]) not in SECTION_QUESTIONS[section]:  # other section's rows: ignored
+            cells[name] = {"value": "", "conf": 1.0, "note": "", "flag": ""}
+            continue
         r = read_crop(net, crop(name), single=False, dark=dark)
         flags = []
         if r["conf"] < threshold:
@@ -127,9 +130,6 @@ def read_sheet(net, t, img: np.ndarray, threshold: float) -> dict:
             flags.append(r["note"])
         if r["value"] and int(r["value"]) > MAX_MARK:
             flags.append(f"mark above {MAX_MARK}")
-        q = int(name[1])
-        if section and r["value"] and q not in SECTION_QUESTIONS[section]:
-            flags.append(f"written in Q{q}, outside Section {section}")
         cells[name] = {**r, "flag": "; ".join(flags)}
     for q in range(1, 9):
         vals = [int(cells[f"q{q}_{c}"]["value"]) for c in "abcd" if cells[f"q{q}_{c}"]["value"]]

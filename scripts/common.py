@@ -12,11 +12,13 @@ PREVIEW_DIR = ROOT / "data" / "preview"
 REPORT_DIR = ROOT / "reports"
 ANNOTATION_DIR = ROOT / "annotations"
 LABELS_CSV = ANNOTATION_DIR / "sheet_labels.csv"
-LABELS_XLSX = ANNOTATION_DIR / "SmartMark_label_template.xlsx"
+LABELS_XLSX = ANNOTATION_DIR / "SmartMark_labels.xlsx"  # real labels: kept out of git (blank copy: SmartMark_label_template.xlsx)
 SUPPORTED = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
 MARKS = [f"q{i}_{part}" for i in range(1, 9) for part in "abcd"]
 LABEL_FIELDS = ["scan_id", "relative_path", "section", "roll_no", "label_status", "image_quality", *MARKS, "notes"]
+# label workbook: one row per student (Section A photo + Section B photo)
+XLSX_FIELDS = ["roll_no", "label_status", "scan_A", "quality_A", "scan_B", "quality_B", *MARKS, "notes"]
 SECTION_QUESTIONS = {"A": range(1, 5), "B": range(5, 9)}
 
 

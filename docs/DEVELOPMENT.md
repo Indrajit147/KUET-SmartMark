@@ -49,14 +49,15 @@ Generated files:
 
 ## 4 — Label in Excel, then import
 
-Read `annotations\LABELING_GUIDE.md`, then type labels in `annotations\SmartMark_label_template.xlsx`
-(one row per scan; `relative_path` or `scan_id` must name the image, e.g. `a001`). Save, then:
+Read `annotations\LABELING_GUIDE.md`, copy `annotations\SmartMark_label_template.xlsx` to
+`annotations\SmartMark_labels.xlsx` (kept out of git) and type labels there: one row per student, with the Section A
+photo in `scan_A` (Q1-Q4) and the Section B photo in `scan_B` (Q5-Q8), e.g. `a2121` / `b2121`. Save, then:
 
 ```bat
 .venv\Scripts\python.exe scripts\02_import_xlsx_labels.py
 ```
 
-This rebuilds `annotations\sheet_labels.csv` from the workbook (a copy of the previous CSV is kept as
+This rebuilds `annotations\sheet_labels.csv` (one row per photo) from the workbook (a copy of the previous CSV is kept as
 `sheet_labels.backup.csv`). Excel is the source of truth — always edit Excel and re-import; don't hand-edit the CSV.
 Close the workbook in Excel if the script says it can't open it.
 
@@ -220,7 +221,8 @@ Photo -> section letter, roll number and all 32 marks, each with a confidence. A
 Ink of any pen colour inside a box is read (`sm_align.ink_mask`); check it with
 `scripts\09_read_sheets.py --selftest`.
 Doubtful cells are **flagged, never guessed**: confidence below `--threshold` (default `CONF_THRESHOLD` = 0.85 at the top of the script), a mark above 35,
-a question totalling above 35, writing in the other section, crossed-out ink that still looks like a digit.
+a question totalling above 35, crossed-out ink that still looks like a digit. Writing in the other section's rows
+(Q5-Q8 on an A cover, Q1-Q4 on a B cover) is ignored: those questions are not allowed there.
 Crossed-out / scribbled marks are read as empty. Sheets with empty or unclear roll boxes, or a repeated
 roll + section in the batch, are marked `review`.
 

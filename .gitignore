@@ -36,3 +36,4 @@ reports/*.csv
 reports/review_answers.json
 reports/m2_evaluation.txt
 reports/m5_evaluation.txt
+annotations/SmartMark_labels.xlsx

@@ -123,12 +123,7 @@ def build(out: "Path | None" = None) -> "Path":
                     continue
                 q = int(name[1])
                 if q not in SECTION_QUESTIONS[sec]:
-                    if info["value"] or info["flag"]:  # writing in the other section's rows
-                        review.append((key, s["scan_id"], name.upper().replace("_", ""), info["value"],
-                                       info["confidence"], info["flag"],
-                                       [ROOT / "data" / "processed" / s["scan_id"] / "read" / f"{name}.png"]))
-                        to_check += 1
-                    continue
+                    continue  # writing in the other section's rows is ignored
                 c = ws.cell(r, col[name], int(info["value"]) if info["value"] else None)
                 c.alignment = Alignment(horizontal="center")
                 if info["flag"]:

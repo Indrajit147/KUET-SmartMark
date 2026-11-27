@@ -16,7 +16,7 @@ from __future__ import annotations
 import csv
 import re
 
-from common import LABELS_CSV, REPORT_DIR, ROOT
+from common import LABELS_CSV, REPORT_DIR, ROOT, SECTION_QUESTIONS
 
 GATE_BLANK = 0.99
 
@@ -64,6 +64,8 @@ def main() -> None:
             if not written:
                 wrong.append((c["scan_id"], c["crop"], "roll digit missed", c["ink_score"]))
             continue
+        if int(c["crop"][1]) not in SECTION_QUESTIONS.get(lab["section"].strip().upper(), range(1, 9)):
+            continue  # writing in the other section's rows is ignored
         should = lab.get(c["crop"], "").strip() != ""
         if c["crop"] in noted_cells(lab["notes"]):
             special.append((c["scan_id"], c["crop"], "written" if written else "blank", c["ink_score"]))

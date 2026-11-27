@@ -24,7 +24,7 @@ import shutil
 import cv2
 import numpy as np
 
-from common import ANNOTATION_DIR, LABELS_CSV, PREVIEW_DIR, REPORT_DIR, ROOT
+from common import ANNOTATION_DIR, LABELS_CSV, PREVIEW_DIR, REPORT_DIR, ROOT, SECTION_QUESTIONS
 from sm_align import INK_DARK, has_loop, ink_strokes, ink_height, join_fragments, pieces, split_touching, to_mnist
 
 PROCESSED = ROOT / "data" / "processed"
@@ -98,7 +98,7 @@ def main() -> None:
                                        for k in range(7)]
         noted = noted_cells(lab["notes"])
         crops += [(f"q{q}_{c}", "x" if f"q{q}_{c}" in noted else lab[f"q{q}_{c}"].strip())
-                  for q in range(1, 9) for c in "abcd"]
+                  for q in SECTION_QUESTIONS.get(lab["section"], range(1, 9)) for c in "abcd"]  # other rows ignored
         for crop, target in crops:
             strict = cv2.imread(str(d / f"{crop}.png"), cv2.IMREAD_GRAYSCALE)
             colour = cv2.imread(str(d.parent / f"{crop}.png"))

@@ -1083,6 +1083,12 @@ class SmartMarkApp(ctk.CTk):
 
 def selftest() -> None:
     """Brand theme applied; every page renders in light and dark; the choice is remembered."""
+
+    def close(w):  # cancel pending timers first, or the next window's event loop reports them as errors
+        for job in w.tk.call("after", "info"):
+            w.tk.call("after", "cancel", job)
+        w.destroy()
+
     apply_brand_theme()
     t = ctk.ThemeManager.theme
     assert t["CTkButton"]["fg_color"] == ["#2F5F98", "#3B7BD4"], t["CTkButton"]["fg_color"]
@@ -1110,8 +1116,15 @@ def selftest() -> None:
         app.show("scan")
         assert app.nav["scan"].cget("fg_color") in (BRAND["steel"], list(BRAND["steel"]))  # active item filled
     finally:
-        app.destroy()
+        close(app)
         THEME_FILE.write_text(saved, encoding="utf-8") if saved is not None else THEME_FILE.unlink(missing_ok=True)
+    slow = SmartMarkApp()  # a slow laptop: building the window takes longer than the zoom delay
+    time.sleep(0.6)
+    slow.after(1500, slow.quit)
+    slow.mainloop()
+    zoomed = slow.state() == "zoomed"
+    close(slow)
+    assert zoomed, "window did not open maximised after a slow start"
     print("selftest ok")
 
 

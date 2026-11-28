@@ -27,6 +27,9 @@ LINE_SEARCH = 40           # px (300 dpi) searched either side of each template 
 CELL_INSET = 6             # px trimmed inside the snapped lines
 MIN_INLIERS = 60
 MAX_LINE_OFFSET_OK = 25     # px: printed lines further than this from the template = review
+BOX_SEARCH = 20             # px: each box's own four borders are looked for this far from its table lines
+BOX_MIN_MOVE = 5            # px: smaller differences are noise - keep the table line (a tighter cut drops ink
+                            # written against the border: 10 read as 1)
 MIN_PIECE = 60              # red px: smaller ink pieces are specks
 
 
@@ -144,6 +147,7 @@ def find_homography(photo_bgr: np.ndarray, t: Template) -> tuple[np.ndarray | No
     kp, desc = _sift().detectAndCompute(small, None)
     if desc is None or len(kp) < 10:
         return None, 0, 0
+    cv2.setRNGSeed(0)  # FLANN's random trees: the same photo is straightened, and read, the same way every time
     flann = cv2.FlannBasedMatcher({"algorithm": 1, "trees": 5}, {"checks": 64})
     pairs = flann.knnMatch(desc, t.descriptors, k=2)
     good = [p[0] for p in pairs if len(p) == 2 and p[0].distance < 0.75 * p[1].distance]
@@ -208,9 +212,9 @@ def _snap(mask: np.ndarray, positions: list[int], axis: str, span: tuple[int, in
     return snapped, sum(f is not None for f in found), offsets
 
 
-def refine_lines(warp_gray: np.ndarray, t: Template) -> tuple[dict, dict]:
+def refine_lines(warp_gray: np.ndarray, t: Template, masks=None) -> tuple[dict, dict]:
     L = t.regions["lines"]
-    h, v = line_masks(warp_gray)
+    h, v = masks or line_masks(warp_gray)
     groups = []  # (key, mask, axis, span across the lines, min fraction of the span that must be line)
     for box, frac_y, frac_x, inset in (("grid", 0.2, 0.2, 20), ("roll", 0.3, 0.4, 10), ("mark", 0.3, 0.4, 10)):
         if f"{box}_x" not in L:
@@ -242,6 +246,36 @@ def boxes_from_lines(lines: dict) -> dict:
         cells = {f"mark_{k + 1}": [mx[k] + i, my[0] + i, mx[k + 1] - i, my[1] - i] for k in range(len(mx) - 1)}
     roll = [[rx[k] + i, ry[0] + i, rx[k + 1] - i, ry[1] - i] for k in range(7)]
     return {"cells": cells, "roll_boxes": roll}
+
+
+def _border(mask: np.ndarray, expected: int, lo: int, hi: int, axis: str) -> int:
+    """The printed border nearest `expected`, seen only along this box's own side, so a line that is tilted or
+    bent across the table is still found where it passes this box. axis 'y' = a top / bottom border."""
+    a = max(expected - BOX_SEARCH, 0)
+    seg = mask[a:expected + BOX_SEARCH + 1, lo:hi] if axis == "y" else mask[lo:hi, a:expected + BOX_SEARCH + 1].T
+    prof = (seg > 0).sum(1)
+    ok = prof >= 0.5 * (hi - lo)
+    rows = np.nonzero(ok)[0]
+    if not len(rows):
+        return expected  # border not visible here: keep the table line
+    s = e = int(rows[np.argmin(np.abs(rows + a - expected))])
+    while s > 0 and ok[s - 1]:
+        s -= 1
+    while e + 1 < len(ok) and ok[e + 1]:
+        e += 1
+    return a + (s + e) // 2  # the middle of that line
+
+
+def fit_box(h: np.ndarray, v: np.ndarray, box: list[int]) -> list[int]:
+    """Move one box's four sides onto its own printed borders (the box keeps CELL_INSET inside them). The table
+    lines are one straight position each; near a corner of a stretched or bent page they can be ~10 px off."""
+    i = CELL_INSET
+    x0, y0, x1, y1 = box
+    fit = [_border(v, x0 - i, y0, y1, "x") + i, _border(h, y0 - i, x0, x1, "y") + i,
+           _border(v, x1 + i, y0, y1, "x") - i, _border(h, y1 + i, x0, x1, "y") - i]
+    fit = [f if abs(f - b) >= BOX_MIN_MOVE else b for f, b in zip(fit, box)]
+    ok = fit[2] - fit[0] > 0.7 * (x1 - x0) and fit[3] - fit[1] > 0.7 * (y1 - y0)
+    return fit if ok else box
 
 
 def classify_letter(warp_gray: np.ndarray, t: Template) -> tuple[str | None, dict]:
@@ -295,8 +329,11 @@ def align_sheet(img: np.ndarray, t: Template) -> dict:
     W, H = t.regions["canvas"]
     warp = cv2.warpPerspective(img, Hm, (W, H), flags=cv2.INTER_LINEAR, borderValue=(255, 255, 255))
     wgray = cv2.cvtColor(warp, cv2.COLOR_BGR2GRAY)
-    lines, lstats = refine_lines(wgray, t)
+    h, v = line_masks(wgray)
+    lines, lstats = refine_lines(wgray, t, (h, v))
     boxes = boxes_from_lines(lines)
+    boxes = {"cells": {n: fit_box(h, v, b) for n, b in boxes["cells"].items()},
+             "roll_boxes": [fit_box(h, v, b) for b in boxes["roll_boxes"]]}
     letter, letter_scores = classify_letter(wgray, t)
     reasons = []
     if lstats["lines_found"] < 0.75 * lstats["lines_total"]:
@@ -406,6 +443,15 @@ def selftest() -> None:
         v[:, x - 2:x + 3] = 255
     got, _, _ = _snap(v, [1437, 1561, 1683, 1805, 1928, 2049, 2170, 2302], "x", (100, 800), 0.4)
     assert abs(got[-1] - 2300) <= 2, ("frame beside the last box", got)
+    # one box near the corner of a stretched page: its bottom border runs 12 px lower than the table line said,
+    # its right border 3 px off (noise: kept, a tighter cut drops ink written against the border)
+    h, v = np.zeros((400, 400), np.uint8), np.zeros((400, 400), np.uint8)
+    for y in (100, 252):
+        h[y - 1:y + 2, 50:350] = 255
+    for x in (100, 243):
+        v[50:350, x - 1:x + 2] = 255
+    i = CELL_INSET
+    assert fit_box(h, v, [100 + i, 100 + i, 240 - i, 240 - i]) == [100 + i, 100 + i, 240 - i, 252 - i], "box fit"
     print("selftest ok")
 
 

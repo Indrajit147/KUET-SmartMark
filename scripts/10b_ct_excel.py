@@ -1,7 +1,7 @@
 """Class Test marks workbook from what 09b_read_ct.py read (one class test per workbook).
 
 Usage:  .venv\\Scripts\\python.exe scripts\\10b_ct_excel.py
-Needs:  reports\\ct_sheets.csv, reports\\ct_cells.csv and data\\processed\\<scan_id>\\read\\ (from 09b)
+Needs:  reports\\ct_sheets.csv, reports\\ct_cells.csv and data\\processed_ct\\<scan_id>\\read\\ (from 09b)
 Writes: output\\SmartMark_CT_<date>_<time>.xlsx - a NEW file every run, nothing a teacher edited is overwritten.
 
 Sheet 'Marks'  : one row per cover, sorted by roll: Roll No., Mark, Status, Cover, Notes.
@@ -45,7 +45,7 @@ def build(out: "Path | None" = None) -> Path:
         ws.column_dimensions["ABCDE"[c - 1]].width = width
     review, n_yellow = [], 0
     for r, s in enumerate(rows, start=2):
-        sid, read_dir = s["scan_id"], ROOT / "data" / "processed" / s["scan_id"] / "read"
+        sid, read_dir = s["scan_id"], ct.CROPS / s["scan_id"] / "read"
         roll_ok = re.fullmatch(r"\d{7}", s["roll_no"])
         ws.cell(r, 1, int(s["roll_no"]) if roll_ok else (s["roll_no"] or f"? ({sid})"))
         m = cells.get((sid, "mark"), {"value": "", "flag": "", "confidence": "", "note": ""})

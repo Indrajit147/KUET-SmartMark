@@ -24,6 +24,7 @@ models/backup_pre_m8/
 data/raw/
 data/raw_ct/
 data/processed/
+data/processed_ct/
 data/preview/m2/
 data/preview/m5/
 data/preview/contact_sheet.jpg

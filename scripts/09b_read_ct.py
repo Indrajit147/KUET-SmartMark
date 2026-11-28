@@ -12,7 +12,7 @@ Same rules as the term-final reader (09): nothing doubtful is guessed.
   - roll boxes empty / unclear, or the same roll twice in a batch                     -> sheet flagged
   - a Term-final cover scanned here is refused with a hint to switch
 Writes reports\\ct_sheets.csv, reports\\ct_cells.csv, reports\\ct_evaluation.txt, data\\preview\\ct\\<scan_id>.jpg
-and data\\processed\\<scan_id>\\read\\ (roll_row.png, mark.png) for the review screen and the Excel review sheet.
+and data\\processed_ct\\<scan_id>\\read\\ (roll_row.png, mark.png) for the review screen and the Excel review sheet.
 The app uses this module instead of 09 when "Class test" is selected; the functions have the same names.
 """
 from __future__ import annotations
@@ -37,6 +37,8 @@ read_crop, collect, CONF_THRESHOLD = term.read_crop, term.collect, term.CONF_THR
 UNREAD_INK, FAINT, TINY = term.UNREAD_INK, term.FAINT, term.TINY
 
 CT_MAX_MARK = 20
+# its own crop folder: camera covers are c001, c002 ... in both forms, so a shared folder mixed them up
+CROPS = ROOT / "data" / "processed_ct"
 RAW_CT = ROOT / "data" / "raw_ct"
 LABELS_XLSX = ANNOTATION_DIR / "SmartMark_CT_labels.xlsx"  # real labels: kept out of git
 SHEETS_CSV, CELLS_CSV, PREVIEW_SUB = "ct_sheets.csv", "ct_cells.csv", "ct"
@@ -129,7 +131,7 @@ def preview(sid, res, path):
 
 def save_crops(sid: str, res: dict) -> None:
     """Crops the review screen and the Excel review sheet show: the roll-box row and both mark boxes."""
-    out = ROOT / "data" / "processed" / sid / "read"
+    out = CROPS / sid / "read"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
     warp, n = res["warp"], res["named"]

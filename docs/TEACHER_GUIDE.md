@@ -64,15 +64,17 @@ STEP 1 - SCAN PHOTOS
 
 STEP 2 - CHECK FLAGGED
 - SmartMark shows each doubtful item: the photo of what was written, what it read, how sure it is, and why.
-- If the value is right, press "Keep". If not, type the right value and press Enter.
-  For a crossed-out or empty cell press "Blank".
-- Roll number: type all 7 digits. Section: type A or B. "Whole page": look at it and press Keep.
+- The box already holds what SmartMark read. If it is right, press Save (or Enter). If not, type the right
+  value and press Save. For a crossed-out or empty cell, clear the box and press Save.
+- Roll number: type all 7 digits. Section: type A or B. "Whole page": look at it and press Save.
+- Every Save goes into the results at once. Checked items stay in the list with a tick: click one to change it.
+- When every item is checked, a green message appears with "Go to Export Excel".
 - Up/Down arrows move between items; click any item in the list to jump to it.
 - Your answers are saved as you go - you can close SmartMark and continue later.
 
 STEP 3 - ALL COVERS (optional)
-- Every cover with its status. Click "View" to see the whole page with what was read
-  (orange boxes = values that needed checking).
+- Every cover with its status. Click a cover to open it: every box with its value as it is now
+  (orange = still to check, green = checked by you). Click any box, type the right value, press Save.
 
 STEP 4 - EXPORT EXCEL
 - Click "Export Excel workbook", then "Open workbook".
@@ -80,9 +82,12 @@ STEP 4 - EXPORT EXCEL
 - Each section counts the best 3 of its 4 questions; Final = Section A + Section B.
 - Totals are formulas: if you change a mark in Excel, the totals update.
 - Any cell still yellow was not checked yet - hover over it to see why it was flagged.
+- Changed a value after exporting? Press "Update SmartMark_....xlsx" (on this page or in the cover window).
+  It rewrites that workbook with the new values. Anything you typed into that file in Excel is replaced,
+  so make changes in SmartMark. Close the workbook in Excel first.
 
 IF SOMETHING GOES WRONG
 - "Photo not recognised / retake": the whole cover was not visible or was too blurred. Take the photo again.
 - "Roll boxes empty": the student did not fill the roll boxes. Type the roll number from the cover.
 - "Section B cover missing": that student's other cover was not in the folder. Add the photo and scan again.
-- Every workbook is saved as a new file in the "output" folder, so nothing you edited is ever overwritten.
+- "Export Excel workbook" always makes a new file in the "output" folder. Only "Update ..." rewrites one.

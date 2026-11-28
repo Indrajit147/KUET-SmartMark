@@ -40,6 +40,7 @@ MODEL = ROOT / "models" / "digit_cnn.onnx"
 CLASSES = json.loads((ROOT / "models" / "digit_model.json").read_text(encoding="utf-8"))["classes"] \
     if (ROOT / "models" / "digit_model.json").exists() else [str(d) for d in range(10)] + ["x"]
 MAX_MARK = 35
+CROPS = ROOT / "data" / "processed"  # <scan_id>/read/: the crops the review screens show
 # Page height (pixels) in the photo. Real phone photos: 3700-4300 px. Below FULL_PAGE_PX digits need
 # LOWRES_THRESHOLD confidence; below MIN_PAGE_PX the cover is refused (the floor has not been retested since
 # reading became colour independent). A whole cover in a 1080p frame (phone upright, cover filling it) is ~1500 px.
@@ -189,12 +190,13 @@ def preview(sid, res, path):
 
 
 def save_crops(sid: str, res: dict) -> None:
-    """Crops the Excel review sheet shows: every flagged cell, the roll-box row and the section letter."""
-    out = ROOT / "data" / "processed" / sid / "read"
+    """Crops the review screens and the Excel review sheet show: every mark cell (the app's cover editor shows
+    them all), the roll-box row and the section letter."""
+    out = CROPS / sid / "read"
     shutil.rmtree(out, ignore_errors=True)  # no stale crops from an earlier run
     out.mkdir(parents=True, exist_ok=True)
     warp, named = res["warp"], res["named"]
-    boxes = {c: named[c] for c in res["flagged"]}
+    boxes = {c: named[c] for c in MARK_CELLS}
     boxes["roll_row"] = [named["roll_1"][0], named["roll_1"][1], named["roll_7"][2], named["roll_7"][3]]
     boxes["letter"] = named["letter"]
     for name, (x0, y0, x1, y1) in boxes.items():

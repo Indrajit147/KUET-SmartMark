@@ -199,6 +199,13 @@ def conf_colour(conf: str) -> str:
     return OK if c >= 0.8 else (REVIEW if c >= 0.5 else FAIL)
 
 
+def qr_image(text: str, size: int = 280) -> Image.Image:
+    """QR code of the phone address: the phone's camera opens it, nothing to type."""
+    m = cv2.QRCodeEncoder.create().encode(text)  # 1 px per module, black on white
+    m = cv2.copyMakeBorder(m, 4, 4, 4, 4, cv2.BORDER_CONSTANT, value=255)  # the quiet zone scanners need
+    return Image.fromarray(cv2.resize(m, (size, size), interpolation=cv2.INTER_NEAREST)).convert("RGB")
+
+
 def ctk_image(path: str, box: tuple[int, int], upscale: float = 4.0):
     """A CTkImage scaled to fit `box` (small crops are enlarged up to `upscale` x)."""
     im = Image.open(path)
@@ -602,12 +609,13 @@ class SmartMarkApp(ctk.CTk):
                 self.cam_url.delete(0, "end")
                 self.cam_url.insert(0, self.cam.url)
                 self.cam_url.configure(state="readonly")
-            self.cam_view.configure(image="", text=(
-                f"On the phone, open this address in the browser:\n\n{self.cam.url}\n\nthen tap Take photo for each cover.\n\n"
+            self.cam_photo = ImageTk.PhotoImage(qr_image(self.cam.url)) if src == PHONE else None
+            self.cam_view.configure(image=self.cam_photo or "", compound="top", text=(
+                f"Scan this code with the phone's camera, or open this address in its browser:\n{self.cam.url}\n\n"
+                "then tap Take photo for each cover.\n\n"
                 "Phone and laptop must be on the same Wi-Fi (or the laptop on the phone's hotspot).\n"
                 "If the page does not open: allow Python in the Windows Firewall message."
                 if src == PHONE else "Waiting for a new photo..."))
-            self.cam_photo = None
             threading.Thread(target=self._watch, args=(self.cam,), daemon=True).start()
             self.after(60, self._cam_tick)
             return
@@ -1083,6 +1091,9 @@ class SmartMarkApp(ctk.CTk):
 
 def selftest() -> None:
     """Brand theme applied; every page renders in light and dark; the choice is remembered."""
+    url = "http://192.168.0.190:8765/WijVpyF2/"
+    qr = np.array(qr_image(url).convert("L"))
+    assert cv2.QRCodeDetector().detectAndDecode(qr)[0] == url, "QR code does not read back as the phone address"
 
     def close(w):  # cancel pending timers first, or the next window's event loop reports them as errors
         for job in w.tk.call("after", "info"):

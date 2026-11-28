@@ -27,7 +27,8 @@ TAKING THE PHOTOS
 
 LIVE: PHONE BROWSER (easiest - no app to install)
 - In SmartMark: "Live camera" -> "Phone browser (no app needed)" -> Start. SmartMark shows an address such as
-  http://192.168.1.20:8765/Ab3xYz9/ . Open it in the phone's browser (Chrome) and tap "Take photo".
+  http://192.168.1.20:8765/Ab3xYz9/ and a QR code. Point the phone's camera at the QR code and open the link
+  (or type the address in the phone's browser), then tap "Take photo".
 - The phone's own camera opens (full quality). Take the photo, press OK: SmartMark reads it in a few seconds and
   the result (OK / CHECK / RETAKE, section, roll) appears on the phone. Then tap "Take photo" for the next cover.
 - Phone and laptop must be on the same Wi-Fi. If the campus Wi-Fi blocks it, turn on the phone's hotspot and

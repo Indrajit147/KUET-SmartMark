@@ -17,6 +17,7 @@ TERM FINAL OR CLASS TEST
   The workbook has one row per cover (Roll No., Mark), sorted by roll. Scan one class test per batch.
 - A cover scanned in the wrong mode is refused with a note saying which mode to switch to.
 - Each mode keeps its own last scan and its own answers, so switching does not lose anything.
+- The sun/moon switch at the bottom left changes between light and dark; SmartMark remembers it.
 
 TAKING THE PHOTOS
 - Only the SmartMark covers are recognised.

@@ -226,6 +226,9 @@ class SmartMarkApp(ctk.CTk):
         self.title("SmartMark - answer-script reader")
         self.geometry("1280x800")
         self.minsize(1100, 700)
+        # fill the screen above the taskbar (800 px is taller than many laptop screens); after CustomTkinter's
+        # own start-up title-bar recolour, which re-shows the window in its earlier state
+        self.after(400, lambda: self.state("zoomed"))
         self.q: queue.Queue = queue.Queue()
         self.items: list[dict] = []
         self.i = 0

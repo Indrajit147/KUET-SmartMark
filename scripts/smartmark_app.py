@@ -178,11 +178,12 @@ def apply_brand_theme() -> None:
     for w in ("CTk", "CTkToplevel"):
         t[w]["fg_color"] = pair("bg")
     t["CTkFrame"].update(fg_color=pair("card"), top_fg_color=pair("bg"))
-    t["CTkButton"].update(fg_color=pair("steel"), hover_color=["#264F80", "#2F68B8"])
+    t["CTkButton"].update(fg_color=pair("steel"), hover_color=["#264F80", "#2F68B8"], border_color=pair("steel"))
     t["CTkSegmentedButton"]["selected_color"] = pair("steel")
-    t["CTkProgressBar"]["progress_color"] = pair("steel")
+    t["CTkProgressBar"].update(progress_color=pair("steel"), fg_color=pair("line"))
     t["CTkSwitch"]["progress_color"] = pair("steel")
-    t["CTkEntry"]["border_color"] = ["#C9D3E6", "#2A3A5E"]
+    t["CTkEntry"].update(border_color=["#C9D3E6", "#2A3A5E"], fg_color=["#FFFFFF", "#121A2B"])
+    t["CTkTextbox"]["fg_color"] = pair("card")
     t["CTkScrollableFrame"]["label_fg_color"] = pair("card")
 
 
@@ -235,29 +236,39 @@ class SmartMarkApp(ctk.CTk):
         self.f_title = ctk.CTkFont(size=22, weight="bold")
         self.f_head = ctk.CTkFont(size=15, weight="bold")
 
-        side = ctk.CTkFrame(self, width=230, corner_radius=0)
+        side = ctk.CTkFrame(self, width=230, corner_radius=0, fg_color=BRAND["side"])
         side.grid(row=0, column=0, sticky="nsw")
         side.grid_rowconfigure(8, weight=1)
-        ctk.CTkLabel(side, text="SmartMark", font=ctk.CTkFont(size=26, weight="bold")).grid(row=0, column=0, padx=24, pady=(28, 0), sticky="w")
-        ctk.CTkLabel(side, text="Marks from cover photos\nstraight into Excel", justify="left",
-                     text_color=("gray35", "gray70")).grid(row=1, column=0, padx=24, pady=(2, 14), sticky="w")
-        self.mode = ctk.CTkSegmentedButton(side, values=list(FORMS), command=self.switch_mode)
-        self.mode.grid(row=2, column=0, padx=14, pady=(0, 16), sticky="ew")
+        logo = ctk.CTkFrame(side, fg_color="transparent")
+        logo.grid(row=0, column=0, padx=20, pady=(28, 0), sticky="w")
+        ctk.CTkLabel(logo, text="SM", width=34, height=34, corner_radius=8, fg_color=BRAND["steel"], text_color="white",
+                     font=ctk.CTkFont(size=14, weight="bold")).pack(side="left", padx=(0, 10))
+        ctk.CTkLabel(logo, text="Smart", text_color="white", font=ctk.CTkFont(size=24, weight="bold")).pack(side="left")
+        ctk.CTkLabel(logo, text="Mark", text_color="#6FA3E0", font=ctk.CTkFont(size=24, weight="bold")).pack(side="left")
+        ctk.CTkLabel(side, text="Assessment & Evaluation", text_color=BRAND["side_text"],
+                     font=ctk.CTkFont(size=12)).grid(row=1, column=0, padx=22, pady=(2, 18), sticky="w")
+        self.mode = ctk.CTkSegmentedButton(side, values=list(FORMS), command=self.switch_mode, text_color="white",
+                                           fg_color=("#2A3A5E", "#1A2438"), unselected_color=("#2A3A5E", "#1A2438"),
+                                           unselected_hover_color=("#34466E", "#22304A"))
+        self.mode.grid(row=2, column=0, padx=14, pady=(0, 18), sticky="ew")
         self.nav = {}
-        for r, (key, label) in enumerate([("scan", "1   Scan a folder"), ("camera", "2   Live camera"),
-                                          ("review", "3   Check flagged"), ("covers", "4   All covers"),
-                                          ("export", "5   Export Excel")], start=3):
+        for r, (key, label) in enumerate([("scan", "Scan"), ("review", "Check flagged"), ("covers", "All covers"),
+                                          ("export", "Export Excel"), ("camera", "Live camera")], start=3):
             b = ctk.CTkButton(side, text=label, anchor="w", height=40, corner_radius=8, fg_color="transparent",
-                              text_color=("gray10", "gray90"), hover_color=("gray80", "gray28"),
+                              text_color=("#C9D3E6", "#9FB0CC"), hover_color=("#2A3A5E", "#1A2438"),
                               font=ctk.CTkFont(size=14), command=lambda k=key: self.show(k))
             b.grid(row=r, column=0, padx=14, pady=3, sticky="ew")
             self.nav[key] = b
+        # amber count of items still to check, on the Check flagged item (hidden at 0)
+        self.badge = ctk.CTkLabel(self.nav["review"], text="", width=26, height=20, corner_radius=9,
+                                  fg_color=REVIEW, text_color="white", font=ctk.CTkFont(size=12, weight="bold"))
         sun = ctk.CTkFrame(side, fg_color="transparent")
         sun.grid(row=10, column=0, padx=24, pady=(4, 24), sticky="w")
-        ctk.CTkLabel(sun, text="☀", font=ctk.CTkFont(size=16)).pack(side="left")
-        self.dark_switch = ctk.CTkSwitch(sun, text="", width=46, command=lambda: self.set_dark(self.dark_switch.get() == 1))
+        ctk.CTkLabel(sun, text="☀", text_color="#C9D3E6", font=ctk.CTkFont(size=16)).pack(side="left")
+        self.dark_switch = ctk.CTkSwitch(sun, text="", width=46, fg_color=("#4A5A7E", "#2A3A5E"),
+                                         command=lambda: self.set_dark(self.dark_switch.get() == 1))
         self.dark_switch.pack(side="left", padx=6)
-        ctk.CTkLabel(sun, text="☾", font=ctk.CTkFont(size=16)).pack(side="left")
+        ctk.CTkLabel(sun, text="☾", text_color="#C9D3E6", font=ctk.CTkFont(size=16)).pack(side="left")
         ctk.set_appearance_mode(saved_appearance())
         if saved_appearance() == "Dark":
             self.dark_switch.select()
@@ -323,7 +334,8 @@ class SmartMarkApp(ctk.CTk):
         self.pages[key].tkraise()
         self.current = key
         for k, b in self.nav.items():
-            b.configure(fg_color=(("gray78", "gray25") if k == key else "transparent"))
+            b.configure(fg_color=BRAND["steel"] if k == key else "transparent",
+                        text_color="white" if k == key else ("#C9D3E6", "#9FB0CC"))
         if key == "review":
             self.render_item()
         elif key == "covers":
@@ -341,12 +353,14 @@ class SmartMarkApp(ctk.CTk):
         return f"Section {s['section'] or '?'}  Roll {roll}"
 
     def stat_card(self, parent, col, title, colour):
-        card = ctk.CTkFrame(parent, corner_radius=14)
+        card = ctk.CTkFrame(parent, corner_radius=12, fg_color=BRAND["card"])
         card.grid(row=0, column=col, padx=(0 if col == 0 else 12, 0), sticky="ew")
         parent.grid_columnconfigure(col, weight=1)
+        edge = BRAND["steel"] if colour == BRAND["navy_text"] else colour  # coloured left edge = what the number means
+        ctk.CTkFrame(card, width=5, height=1, corner_radius=2, fg_color=edge).pack(side="left", fill="y", padx=(6, 0), pady=10)
         num = ctk.CTkLabel(card, text="-", font=ctk.CTkFont(size=34, weight="bold"), text_color=colour)
-        num.pack(anchor="w", padx=18, pady=(14, 0))
-        ctk.CTkLabel(card, text=title, text_color=("gray35", "gray70")).pack(anchor="w", padx=18, pady=(0, 14))
+        num.pack(anchor="w", padx=16, pady=(14, 0))
+        ctk.CTkLabel(card, text=title, text_color=BRAND["muted"]).pack(anchor="w", padx=16, pady=(0, 14))
         return num
 
     # ---------------------------------------------------------------- 1. scan
@@ -355,15 +369,15 @@ class SmartMarkApp(ctk.CTk):
         self.scan_title = ctk.CTkLabel(p, text="Scan cover photos", font=self.f_title)
         self.scan_title.pack(anchor="w")
         ctk.CTkLabel(p, text="Choose the folder with the photos of the answer-script covers, then press Scan.",
-                     text_color=("gray35", "gray70")).pack(anchor="w", pady=(2, 16))
+                     text_color=BRAND["muted"]).pack(anchor="w", pady=(2, 16))
         card = ctk.CTkFrame(p, corner_radius=14)
         card.pack(fill="x")
         card.grid_columnconfigure(0, weight=1)
         raw = ROOT / "data" / "raw"
         self.folder = ctk.StringVar(value=str(raw if raw.exists() else Path.home() / "Pictures"))
         ctk.CTkEntry(card, textvariable=self.folder, height=38).grid(row=0, column=0, padx=(18, 8), pady=18, sticky="ew")
-        ctk.CTkButton(card, text="Browse...", width=110, height=38, fg_color=("gray70", "gray30"),
-                      hover_color=("gray60", "gray35"), text_color=("gray10", "gray90"),
+        ctk.CTkButton(card, text="Browse...", width=110, height=38, fg_color="transparent", border_width=1, border_color=BRAND["steel"],
+                      hover_color=("#E8EFF9", "#22304A"), text_color=BRAND["navy_text"],
                       command=self.browse).grid(row=0, column=1, padx=4)
         self.scan_btn = ctk.CTkButton(card, text="Scan", width=150, height=38, font=self.f_head, command=self.scan)
         self.scan_btn.grid(row=0, column=2, padx=(4, 18))
@@ -371,10 +385,10 @@ class SmartMarkApp(ctk.CTk):
         self.bar.set(0)
         self.bar.pack(fill="x", pady=(18, 4))
         self.scan_msg = ctk.StringVar(value="Ready.")
-        ctk.CTkLabel(p, textvariable=self.scan_msg, text_color=("gray35", "gray70")).pack(anchor="w")
+        ctk.CTkLabel(p, textvariable=self.scan_msg, text_color=BRAND["muted"]).pack(anchor="w")
         cards = ctk.CTkFrame(p, fg_color="transparent")
         cards.pack(fill="x", pady=16)
-        self.n_total = self.stat_card(cards, 0, "covers scanned", ("gray10", "gray90"))
+        self.n_total = self.stat_card(cards, 0, "covers scanned", BRAND["navy_text"])
         self.n_ok = self.stat_card(cards, 1, "read cleanly", OK)
         self.n_check = self.stat_card(cards, 2, "items to check", REVIEW)
         self.n_fail = self.stat_card(cards, 3, "photos to retake", FAIL)
@@ -474,7 +488,7 @@ class SmartMarkApp(ctk.CTk):
                              "Take photo; the phone's own camera takes a full-quality photo and SmartMark reads it at once "
                              "(the result shows on the phone). Or watch a folder the phone photos sync to, or use a live "
                              "camera. The live workbook is updated after every cover.",
-                     text_color=("gray35", "gray70"), wraplength=980, justify="left").grid(
+                     text_color=BRAND["muted"], wraplength=980, justify="left").grid(
             row=1, column=0, columnspan=2, sticky="w", pady=(2, 14))
         view = ctk.CTkFrame(p, corner_radius=14)
         view.grid(row=2, column=0, sticky="nsew", padx=(0, 16))
@@ -504,7 +518,7 @@ class SmartMarkApp(ctk.CTk):
         self.cam_btn = ctk.CTkButton(row, text="Start", command=self.cam_toggle)
         self.cam_btn.pack(side="left", expand=True, fill="x")
         ctk.CTkButton(row, text="New batch", width=100, fg_color="transparent", border_width=1,
-                      text_color=("gray10", "gray90"), command=self.cam_new_batch).pack(side="left", padx=(6, 0))
+                      text_color=BRAND["navy_text"], command=self.cam_new_batch).pack(side="left", padx=(6, 0))
         self.cam_auto = ctk.CTkSwitch(ctl, text="Auto-capture when the cover is still")
         self.cam_auto.select()
         self.cam_auto.pack(anchor="w", padx=16, pady=8)
@@ -518,7 +532,7 @@ class SmartMarkApp(ctk.CTk):
         top.pack(fill="x", padx=16, pady=(14, 4))
         self.cam_chip = ctk.CTkLabel(top, text="", width=80, corner_radius=8, text_color="white")
         self.cam_chip.pack(side="left")
-        self.cam_count = ctk.CTkLabel(top, text="0 covers in this batch", text_color=("gray35", "gray70"))
+        self.cam_count = ctk.CTkLabel(top, text="0 covers in this batch", text_color=BRAND["muted"])
         self.cam_count.pack(side="right")
         self.cam_last = ctk.CTkLabel(last, text="No cover taken yet.", anchor="w", justify="left", wraplength=300)
         self.cam_last.pack(fill="x", padx=16, pady=(0, 14))
@@ -527,7 +541,7 @@ class SmartMarkApp(ctk.CTk):
         btns = ctk.CTkFrame(side, fg_color="transparent")
         btns.grid(row=3, column=0, sticky="ew", pady=(10, 0))
         btns.grid_columnconfigure((0, 1, 2), weight=1, uniform="cam")
-        ctk.CTkButton(btns, text="Undo last", fg_color=("gray60", "gray35"), command=self.cam_undo).grid(row=0, column=0, sticky="ew")
+        ctk.CTkButton(btns, text="Undo last", fg_color=("#8A96AD", "#46526B"), command=self.cam_undo).grid(row=0, column=0, sticky="ew")
         ctk.CTkButton(btns, text="Check flagged", command=lambda: self.show("review")).grid(row=0, column=1, sticky="ew", padx=6)
         ctk.CTkButton(btns, text="Open workbook", fg_color=OK, hover_color="#26834c",
                       command=lambda: self.open_path(self.live_book())).grid(row=0, column=2, sticky="ew")
@@ -681,7 +695,7 @@ class SmartMarkApp(ctk.CTk):
                                    f"Last photo shown - waiting for the next one in {cam.folder.name}") if watching else
                       "Cover found - hold it still" if ol is not None else "Hold a cover under the camera"),
                 text_color=(REVIEW if self.cam_busy or watching and cam.note else OK if ol is not None
-                            else ("gray35", "gray70")))
+                            else BRAND["muted"]))
             k = min(760 / f.shape[1], 560 / f.shape[0])
             im = Image.fromarray(cv2.cvtColor(cv2.resize(f, (int(f.shape[1] * k), int(f.shape[0] * k)),
                                                           interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB))
@@ -796,7 +810,7 @@ class SmartMarkApp(ctk.CTk):
         head = ctk.CTkFrame(p, fg_color="transparent")
         head.grid(row=0, column=0, columnspan=2, sticky="ew")
         ctk.CTkLabel(head, text="Check flagged items", font=self.f_title).pack(side="left")
-        self.done_lbl = ctk.CTkLabel(head, text="", text_color=("gray35", "gray70"))
+        self.done_lbl = ctk.CTkLabel(head, text="", text_color=BRAND["muted"])
         self.done_lbl.pack(side="right")
         self.done_bar = ctk.CTkProgressBar(p, height=10, progress_color=OK)
         self.done_bar.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(8, 16))
@@ -807,7 +821,7 @@ class SmartMarkApp(ctk.CTk):
         self.crop_box = ctk.CTkFrame(left, fg_color="transparent")
         self.crop_box.pack(fill="both", expand=True, padx=18, pady=18)
         self.page_btn = ctk.CTkButton(left, text="Show the whole cover", fg_color="transparent", border_width=1,
-                                      text_color=("gray10", "gray90"), command=self.open_page)
+                                      text_color=BRAND["navy_text"], command=self.open_page)
         self.page_btn.pack(anchor="w", padx=18, pady=(0, 18))
 
         right = ctk.CTkFrame(p, fg_color="transparent")
@@ -820,13 +834,14 @@ class SmartMarkApp(ctk.CTk):
         self.where.pack(fill="x", padx=18, pady=(16, 2))
         row = ctk.CTkFrame(info, fg_color="transparent")
         row.pack(fill="x", padx=18)
-        ctk.CTkLabel(row, text="Read as", text_color=("gray35", "gray70")).pack(side="left")
+        ctk.CTkLabel(row, text="Read as", text_color=BRAND["muted"]).pack(side="left")
         self.read_lbl = ctk.CTkLabel(row, text="", font=self.f_big)
         self.read_lbl.pack(side="left", padx=12)
         self.conf_chip = ctk.CTkLabel(row, text="", corner_radius=10, text_color="white", width=110)
         self.conf_chip.pack(side="left")
-        self.why = ctk.CTkLabel(info, text="", wraplength=430, justify="left", anchor="w", text_color=REVIEW)
-        self.why.pack(fill="x", padx=18, pady=(4, 8))
+        self.why = ctk.CTkLabel(info, text="", wraplength=420, justify="left", anchor="w", corner_radius=6,
+                                fg_color=("#FDF3E1", "#3A2E12"), text_color=("#8A5A00", "#E0A21B"))
+        self.why.pack(fill="x", padx=18, pady=(6, 8), ipady=4)
         self.ask = ctk.CTkLabel(info, text="", anchor="w")
         self.ask.pack(fill="x", padx=18)
         self.entry = ctk.CTkEntry(info, height=52, font=self.f_big, justify="center")
@@ -838,15 +853,16 @@ class SmartMarkApp(ctk.CTk):
         btns.grid_columnconfigure((0, 1, 2), weight=1, uniform="btn")  # equal widths whatever the labels
         self.keep_btn = ctk.CTkButton(btns, text="Keep", fg_color=OK, hover_color="#26834c", command=self.keep)
         self.keep_btn.grid(row=0, column=0, sticky="ew")
-        self.blank_btn = ctk.CTkButton(btns, text="Blank", fg_color=("gray60", "gray35"), command=self.blank)
+        self.blank_btn = ctk.CTkButton(btns, text="Blank", fg_color=("#8A96AD", "#46526B"),
+                                       hover_color=("#77839B", "#525F7A"), command=self.blank)
         self.blank_btn.grid(row=0, column=1, sticky="ew", padx=6)
         ctk.CTkButton(btns, text="Save  (Enter)", command=self.save).grid(row=0, column=2, sticky="ew")
         nav = ctk.CTkFrame(info, fg_color="transparent")
         nav.pack(fill="x", padx=18, pady=(4, 16))
         ctk.CTkButton(nav, text="<  Previous", width=120, fg_color="transparent", border_width=1,
-                      text_color=("gray10", "gray90"), command=lambda: self.move(-1)).pack(side="left")
+                      text_color=BRAND["navy_text"], command=lambda: self.move(-1)).pack(side="left")
         ctk.CTkButton(nav, text="Next  >", width=120, fg_color="transparent", border_width=1,
-                      text_color=("gray10", "gray90"), command=lambda: self.move(1)).pack(side="right")
+                      text_color=BRAND["navy_text"], command=lambda: self.move(1)).pack(side="right")
         ctk.CTkLabel(right, text="All items  (click to jump)", anchor="w", font=self.f_head).grid(row=1, column=0, sticky="nw", pady=(14, 0))
         self.list = ctk.CTkScrollableFrame(right, corner_radius=14)
         self.list.grid(row=1, column=0, sticky="nsew", pady=(44, 0))
@@ -863,8 +879,8 @@ class SmartMarkApp(ctk.CTk):
             shown = it["answer"] if done else "?"
             b = ctk.CTkButton(self.list, anchor="w", height=30, corner_radius=6,
                               text=f"{'✓' if done else '•'}  {it['scan_id']}   {label:9s}  {it['read'] or '-'} -> {shown or 'blank'}",
-                              fg_color=(("gray75", "gray30") if k == self.i else "transparent"),
-                              text_color=(OK if done else ("gray10", "gray90")), hover_color=("gray80", "gray28"),
+                              fg_color=(("#E8EFF9", "#22304A") if k == self.i else "transparent"),
+                              text_color=(OK if done else BRAND["navy_text"]), hover_color=("#EEF2F8", "#1F2B42"),
                               command=lambda k=k: self.jump(k))
             b.pack(fill="x", pady=1)
             self.list_btns.append(b)
@@ -872,6 +888,12 @@ class SmartMarkApp(ctk.CTk):
         self.done_bar.set(done / len(self.items) if self.items else 1)
         self.done_lbl.configure(text=f"{done} of {len(self.items)} checked" if self.items else "")
         self.n_check.configure(text=str(len(self.items) - done))
+        left = len(self.items) - done
+        if left:
+            self.badge.configure(text=str(left))
+            self.badge.place(relx=1.0, rely=0.5, x=-10, anchor="e")
+        else:
+            self.badge.place_forget()
 
     def render_item(self):
         for w in self.crop_box.winfo_children():
@@ -966,7 +988,7 @@ class SmartMarkApp(ctk.CTk):
         self.filter.set("All")
         self.filter.pack(side="right")
         ctk.CTkLabel(p, text="Click a cover to see the whole page with what was read (orange = flagged).",
-                     text_color=("gray35", "gray70")).pack(anchor="w", pady=(2, 12))
+                     text_color=BRAND["muted"]).pack(anchor="w", pady=(2, 12))
         self.cover_list = ctk.CTkScrollableFrame(p, corner_radius=14)
         self.cover_list.pack(fill="both", expand=True)
 
@@ -990,14 +1012,14 @@ class SmartMarkApp(ctk.CTk):
             ctk.CTkLabel(row, text=self.what(s), width=230, anchor="w").pack(side="left")
             flagged = len(s["flagged_cells"].split())
             note = "; ".join(filter(None, [f"{flagged} mark(s) to check" if flagged else "", s["reasons"]]))
-            ctk.CTkLabel(row, text=note, anchor="w", text_color=("gray35", "gray70")).pack(side="left", fill="x", expand=True)
+            ctk.CTkLabel(row, text=note, anchor="w", text_color=BRAND["muted"]).pack(side="left", fill="x", expand=True)
             ctk.CTkButton(row, text="View", width=70, command=lambda sid=s["scan_id"]: PageViewer(self, sid)).pack(side="right", padx=10)
 
     # ---------------------------------------------------------------- 4. export
     def _build_export(self):
         p = self.pages["export"]
         ctk.CTkLabel(p, text="Export to Excel", font=self.f_title).pack(anchor="w")
-        self.export_about = ctk.CTkLabel(p, text="", text_color=("gray35", "gray70"), wraplength=900, justify="left")
+        self.export_about = ctk.CTkLabel(p, text="", text_color=BRAND["muted"], wraplength=900, justify="left")
         self.export_about.pack(anchor="w", pady=(2, 16))
         card = ctk.CTkFrame(p, corner_radius=14)
         card.pack(fill="x")
@@ -1011,7 +1033,7 @@ class SmartMarkApp(ctk.CTk):
         rb = ctk.CTkFrame(self.result, fg_color="transparent")
         rb.pack(fill="x", padx=18, pady=(0, 18))
         ctk.CTkButton(rb, text="Open workbook", fg_color=OK, hover_color="#26834c", command=self.open_book).pack(side="left")
-        ctk.CTkButton(rb, text="Open folder", fg_color="transparent", border_width=1, text_color=("gray10", "gray90"),
+        ctk.CTkButton(rb, text="Open folder", fg_color="transparent", border_width=1, text_color=BRAND["navy_text"],
                       command=lambda: self.open_path(self.book.parent if self.book else None)).pack(side="left", padx=8)
 
     def render_export(self):
@@ -1073,6 +1095,17 @@ def selftest() -> None:
                 app.show(key)
                 app.update()
         assert THEME_FILE.read_text(encoding="utf-8").strip() == "Dark"
+        app.items = []
+        app.refresh_list()
+        app.update()
+        assert not app.badge.winfo_ismapped()  # no "0" badge
+        app.items = [{"kind": "cell", "scan_id": "t1", "cell": "q1_a", "read": "8", "conf": "0.4",
+                      "why": "low confidence", "images": [], "answer": None}]
+        app.refresh_list()
+        app.update()
+        assert app.badge.cget("text") == "1" and app.badge.winfo_ismapped()
+        app.show("scan")
+        assert app.nav["scan"].cget("fg_color") in (BRAND["steel"], list(BRAND["steel"]))  # active item filled
     finally:
         app.destroy()
         THEME_FILE.write_text(saved, encoding="utf-8") if saved is not None else THEME_FILE.unlink(missing_ok=True)

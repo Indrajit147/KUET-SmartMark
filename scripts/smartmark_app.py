@@ -30,9 +30,9 @@ import customtkinter as ctk
 import cv2
 import numpy as np
 
-from PIL import Image, ImageTk
+from PIL import Image, ImageOps, ImageTk
 
-from common import PREVIEW_DIR, REPORT_DIR, ROOT
+from common import REPORT_DIR, ROOT
 from sm_camera import AutoShutter, Camera, FolderWatch, PhoneUpload, find_cover, read_image
 
 CORRECTIONS = REPORT_DIR / "teacher_corrections.csv"
@@ -69,18 +69,18 @@ def _write(name, rows, fields):
 
 
 def reason_kind(reason: str) -> str:
+    """'roll' / 'section': the teacher checks it; 'sheet': a note about the photo only (older scans)."""
     return "roll" if "roll" in reason else ("section" if "section letter" in reason else "sheet")
 
 
 def crop_of(sid: str, cell: str) -> str:
     """The picture the teacher checks a value against."""
     read_dir = reader.CROPS / sid / "read"
-    return str({"roll": read_dir / "roll_row.png", "section": read_dir / "letter.png",
-                "sheet": PREVIEW_DIR / reader.PREVIEW_SUB / f"{sid}.jpg"}.get(cell, read_dir / f"{cell}.png"))
+    return str({"roll": read_dir / "roll_row.png", "section": read_dir / "letter.png"}.get(cell, read_dir / f"{cell}.png"))
 
 
 def kind_of(cell: str) -> str:
-    return cell if cell in ("roll", "section", "sheet") else "cell"
+    return cell if cell in ("roll", "section") else "cell"
 
 
 def load_saved() -> dict:
@@ -93,24 +93,26 @@ def saved_items() -> list[dict]:
     items = []
     for key, answer in load_saved().items():
         sid, cell, read = key.split("|", 2)
+        if cell == "sheet":
+            continue  # the whole-page check was removed; older answer files may still hold one
         items.append({"kind": kind_of(cell), "scan_id": sid, "cell": cell, "read": read, "conf": "",
                       "why": "checked by the teacher", "images": [crop_of(sid, cell)], "answer": answer})
     return items
 
 
 def load_items() -> list[dict]:
-    """Everything the teacher must look at (flagged cells, unsure roll numbers / section letters, odd pages),
+    """Everything the teacher must look at (flagged cells, unsure roll numbers / section letters),
     plus everything already checked, so a saved answer can still be changed."""
     sheets = _read(reader.SHEETS_CSV)
     items = []
     for s in sheets:
         if s["status"] == "fail":
             continue  # cannot be fixed on screen - listed as 'retake' in the summary
-        for kind in ("roll", "section", "sheet"):
+        for kind in ("roll", "section"):
             why = [r for r in s["reasons"].split("; ") if r and reason_kind(r) == kind]
             if not why:
                 continue
-            read = {"roll": s["roll_no"], "section": s["section"], "sheet": ""}[kind]
+            read = {"roll": s["roll_no"], "section": s["section"]}[kind]
             items.append({"kind": kind, "scan_id": s["scan_id"], "cell": kind, "read": read, "conf": "",
                           "why": "; ".join(why), "images": [crop_of(s["scan_id"], kind)], "answer": None})
     for c in _read(reader.CELLS_CSV):
@@ -124,7 +126,7 @@ def load_items() -> list[dict]:
     live = {s["scan_id"] for s in sheets if s["status"] != "fail"}
     items += [it for it in saved_items() if f"{it['scan_id']}|{it['cell']}|{it['read']}" in saved
               and it["scan_id"] in live]  # already applied, so no longer flagged in the reports
-    order = {c: k for k, c in enumerate(["roll", "section", "sheet"] + list(reader.MARK_CELLS))}
+    order = {c: k for k, c in enumerate(["roll", "section"] + list(reader.MARK_CELLS))}
     return sorted(items, key=lambda it: (it["scan_id"], order.get(it["cell"], 99)))
 
 
@@ -137,7 +139,7 @@ def save_answer(it: dict, value: str) -> None:
     saved[key] = it["answer"] = value
     ANSWERS.write_text(json.dumps(saved, indent=1), encoding="utf-8")
     apply_answers([it])
-    if value != before and it["kind"] != "sheet":  # logged for retraining the model later
+    if value != before:  # logged for retraining the model later
         new = not CORRECTIONS.exists()
         with CORRECTIONS.open("a", encoding="utf-8-sig", newline="") as f:
             w = csv.DictWriter(f, fieldnames=["time", "scan_id", "item", "read", "corrected", "crop"])
@@ -158,9 +160,7 @@ def validate(kind: str, text: str) -> tuple[str | None, str]:
         return None, f"Type a mark from 0 to {MAX_MARK}, or leave it empty for a blank cell."
     if kind == "roll":
         return (t, "") if re.fullmatch(r"\d{7}", t) else (None, "A roll number has exactly 7 digits.")
-    if kind == "section":
-        return (t.upper(), "") if t.upper() in ("A", "B") else (None, "Type A or B.")
-    return "ok", ""  # 'sheet': looking at it and pressing Enter confirms the page was read properly
+    return (t.upper(), "") if t.upper() in ("A", "B") else (None, "Type A or B.")  # section
 
 
 def apply_answers(items: list[dict]) -> int:
@@ -190,7 +190,8 @@ def apply_answers(items: list[dict]) -> int:
     for s in sheets:
         s["flagged_cells"] = " ".join(c["cell"] for c in cells if c["scan_id"] == s["scan_id"] and c["flag"])
         if s["status"] != "fail":
-            s["status"] = "review" if s["flagged_cells"] or s["reasons"] else "ok"
+            s["status"] = "review" if s["flagged_cells"] or any(
+                reason_kind(r) != "sheet" for r in s["reasons"].split("; ") if r) else "ok"
     _write(reader.SHEETS_CSV, sheets, list(sheets[0]))
     _write(reader.CELLS_CSV, cells, list(cells[0]))
     return done
@@ -256,12 +257,21 @@ class CoverEditor(ctk.CTkToplevel):
         self.app, self.sid, self.field = app, sid, ""
         self.title(f"Cover {sid} - click a box to change it")
         self.geometry("1120x740")
+        self.after(300, lambda: self.state("zoomed"))  # 740 px is taller than many laptop screens
         self.grid_columnconfigure(0, weight=1)  # the boxes take the spare width; the edit panel keeps its own
         self.grid_rowconfigure(1, weight=1)
-        self.head = ctk.CTkLabel(self, text="", font=app.f_title, anchor="w")
-        self.head.grid(row=0, column=0, columnspan=2, sticky="ew", padx=20, pady=(16, 8))
+        top = ctk.CTkFrame(self, fg_color="transparent")
+        top.grid(row=0, column=0, columnspan=2, sticky="ew", padx=20, pady=(16, 8))
+        self.head = ctk.CTkLabel(top, text="", font=app.f_title, anchor="w")
+        self.head.pack(side="left")
+        # the photo itself, to check what was read against the real cover
+        self.full_btn = ctk.CTkButton(top, text="Open photo full size", width=150, fg_color="transparent",
+                                      border_width=1, text_color=BRAND["navy_text"], command=self.open_photo)
+        self.photo_switch = ctk.CTkSwitch(top, text="Show the photo", command=self.toggle_photo)
+        self.photo_switch.pack(side="right")
         self.boxes = ctk.CTkScrollableFrame(self, corner_radius=14)
         self.boxes.grid(row=1, column=0, sticky="nsew", padx=(20, 10), pady=(0, 20))
+        self.photo = ctk.CTkLabel(self, text="", corner_radius=14, fg_color=BRAND["card"])
         panel = ctk.CTkFrame(self, corner_radius=14)
         panel.grid(row=1, column=1, sticky="new", padx=(10, 20))
         self.field_lbl = ctk.CTkLabel(panel, text="", font=app.f_head, anchor="w")
@@ -284,6 +294,34 @@ class CoverEditor(ctk.CTkToplevel):
         self.pick(field if field in self.values else
                   next((f for f, (_, flagged, _) in self.values.items() if flagged), "roll"))
         self.after(100, self.lift)
+
+    def photo_path(self) -> Path:
+        return Path(next(r for r in _read(reader.SHEETS_CSV) if r["scan_id"] == self.sid)["file"])
+
+    def toggle_photo(self):
+        """Switch the left side between the boxes and the photo that was scanned."""
+        if not self.photo_switch.get():
+            self.photo.grid_remove()
+            self.full_btn.pack_forget()
+            self.boxes.grid()
+            return
+        self.update_idletasks()
+        z = ctk.ScalingTracker.get_widget_scaling(self)  # CTkImage sizes are before Windows display scaling
+        w, h = max(self.boxes.winfo_width(), 300) / z, max(self.boxes.winfo_height(), 300) / z
+        path = self.photo_path()
+        if path.exists():
+            im = ImageOps.exif_transpose(Image.open(path))  # phone photos: upright, as SmartMark read them
+            k = min(w / im.width, h / im.height)
+            self.photo.configure(text="", image=ctk.CTkImage(light_image=im, dark_image=im,
+                                                             size=(int(im.width * k), int(im.height * k))))
+            self.full_btn.pack(side="right", padx=12)
+        else:
+            self.photo.configure(image=None, text=f"Photo not found:\n{path}\n(moved or deleted after the scan)")
+        self.boxes.grid_remove()
+        self.photo.grid(row=1, column=0, sticky="nsew", padx=(20, 10), pady=(0, 20))
+
+    def open_photo(self):
+        self.app.open_path(self.photo_path())  # Windows' photo viewer: zoom in on any digit
 
     def render(self):
         """(Re)draw every box from the results as they are now."""
@@ -1033,8 +1071,7 @@ class SmartMarkApp(ctk.CTk):
         self.list_btns = []
         for k, it in enumerate(self.items):
             done = it["answer"] is not None
-            label = {"cell": it["cell"].upper().replace("_", ""), "roll": "Roll no.", "section": "Section",
-                     "sheet": "Page"}[it["kind"]]
+            label = {"cell": it["cell"].upper().replace("_", ""), "roll": "Roll no.", "section": "Section"}[it["kind"]]
             shown = it["answer"] if done else "?"
             b = ctk.CTkButton(self.list, anchor="w", height=30, corner_radius=6,
                               text=f"{'✓' if done else '•'}  {it['scan_id']}   {label:9s}  {it['read'] or '-'} -> {shown or 'blank'}",
@@ -1068,38 +1105,30 @@ class SmartMarkApp(ctk.CTk):
             for w in (self.where, self.read_lbl, self.why, self.ask):
                 w.configure(text="")
             self.conf_chip.configure(text="", fg_color="transparent")
-            self.entry.configure(state="normal")
             self.entry.delete(0, "end")
             return
         it = self.items[self.i]
         label = {"cell": "Mark" if it["cell"] == "mark" else f"Mark {it['cell'].upper().replace('_', '')}",
                  "roll": "Roll number",
-                 "section": "Section letter", "sheet": "Whole page"}[it["kind"]]
+                 "section": "Section letter"}[it["kind"]]
         self.where.configure(text=f"Cover {it['scan_id']}  ·  {label}      ({self.i + 1} / {len(self.items)})")
-        self.read_lbl.configure(text=it["read"] or ("(blank)" if it["kind"] != "sheet" else ""))
+        self.read_lbl.configure(text=it["read"] or "(blank)")
         if it["conf"]:
             self.conf_chip.configure(text=f"sure {float(it['conf']):.0%}", fg_color=conf_colour(it["conf"]))
         else:
             self.conf_chip.configure(text="", fg_color="transparent")
         self.why.configure(text=f"Why: {it['why']}"
                                 + (f"\nSaved as: {it['answer'] or 'blank'}  ✓  (change it and Save again)"
-                                   if it["answer"] is not None and it["kind"] != "sheet" else ""))
+                                   if it["answer"] is not None else ""))
         self.ask.configure(text={"cell": "Correct mark - leave it empty for a blank or crossed-out cell",
-                                 "roll": "Correct roll number (7 digits)", "section": "Section (A or B)",
-                                 "sheet": "Look at the page; if it was read correctly, press Save"}[it["kind"]])
+                                 "roll": "Correct roll number (7 digits)", "section": "Section (A or B)"}[it["kind"]])
         for p in it["images"]:
             if Path(p).exists():
-                box = (620, 520) if it["kind"] == "sheet" else (620, 240)
-                ctk.CTkLabel(self.crop_box, text="", image=ctk_image(p, box)).pack(anchor="center", pady=6)
-        self.entry.configure(state="normal")
+                ctk.CTkLabel(self.crop_box, text="", image=ctk_image(p, (620, 240))).pack(anchor="center", pady=6)
         self.entry.delete(0, "end")
         self.entry.insert(0, it["answer"] if it["answer"] is not None else it["read"])
-        if it["kind"] == "sheet":
-            self.entry.configure(state="disabled")
-            self.save_btn.focus_set()
-        else:
-            self.entry.select_range(0, "end")
-            self.entry.focus_set()
+        self.entry.select_range(0, "end")
+        self.entry.focus_set()
 
     def _store(self, text: str):
         if not self.items:
@@ -1362,11 +1391,14 @@ def edit_selftest(close) -> None:
     REPORT_DIR, CORRECTIONS = tmp, tmp / "corrections.csv"
     set_mode("Term final")
     cells = reader.MARK_CELLS
+    photo = tmp / "cover.jpg"
+    cv2.imwrite(str(photo), np.full((400, 300, 3), 200, np.uint8))
 
     def fixture():  # one cover: roll unsure, q1_a read 8 unsure, every other cell blank
         ANSWERS.unlink(missing_ok=True)
-        _write(reader.SHEETS_CSV, [{"scan_id": "s1", "file": "x.jpg", "status": "review", "section": "A",
-                                    "roll_no": "2309037", "reasons": "roll box 3 unclear", "flagged_cells": "q1_a",
+        _write(reader.SHEETS_CSV, [{"scan_id": "s1", "file": str(photo), "status": "review", "section": "A",
+                                    "roll_no": "2309037", "reasons": "roll box 3 unclear; lines up to 36 px off template",
+                                    "flagged_cells": "q1_a",
                                     **{c: ("8" if c == "q1_a" else "") for c in cells}}],
                ["scan_id", "file", "status", "section", "roll_no", "reasons", "flagged_cells"] + cells)
         _write(reader.CELLS_CSV, [{"scan_id": "s1", "cell": c, "value": "8" if c == "q1_a" else "",
@@ -1426,6 +1458,14 @@ def edit_selftest(close) -> None:
         ed.entry.insert(0, "c")
         ed.save()
         assert "A or B" in ed.msg.cget("text") and _read(reader.SHEETS_CSV)[0]["section"] == "A"
+        ed.photo_switch.select()
+        ed.toggle_photo()
+        ed.update()
+        assert ed.photo.winfo_ismapped() and not ed.boxes.grid_info() and ed.photo.cget("image")
+        ed.photo_switch.deselect()
+        ed.toggle_photo()
+        ed.update()
+        assert ed.boxes.grid_info() and not ed.photo.winfo_ismapped()
         ed.destroy()
 
         calls = []

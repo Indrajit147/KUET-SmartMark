@@ -67,6 +67,8 @@ def classify(net, m: np.ndarray) -> np.ndarray:
 UNREAD_INK = "ink found but nothing readable"
 FAINT = "faint writing - check"
 TINY = "only a tiny mark - read as blank, check"
+PAGE_NOTES = ("printed lines found", "px off template")  # alignment notes: not a check for the teacher -
+# a box cut badly shows up as a flagged cell, and the teacher can open the cover and its photo any time
 TINY_FRAC = 0.18  # piece height / box height: specks measured 0.16, the smallest real digit 0.21
 
 
@@ -122,7 +124,7 @@ def read_sheet(net, t, img: np.ndarray, threshold: float) -> dict:
     def crop(name):
         x0, y0, x1, y1 = named[name]
         return warp[y0:y1, x0:x1]
-    reasons = list(a["reasons"])
+    reasons = [r for r in a["reasons"] if not any(p in r for p in PAGE_NOTES)]
     section = a["letter"] or ""
     cells = {}
     for name in MARK_CELLS:

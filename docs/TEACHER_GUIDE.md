@@ -66,7 +66,7 @@ STEP 2 - CHECK FLAGGED
 - SmartMark shows each doubtful item: the photo of what was written, what it read, how sure it is, and why.
 - The box already holds what SmartMark read. If it is right, press Save (or Enter). If not, type the right
   value and press Save. For a crossed-out or empty cell, clear the box and press Save.
-- Roll number: type all 7 digits. Section: type A or B. "Whole page": look at it and press Save.
+- Roll number: type all 7 digits. Section: type A or B.
 - Every Save goes into the results at once. Checked items stay in the list with a tick: click one to change it.
 - When every item is checked, a green message appears with "Go to Export Excel".
 - Up/Down arrows move between items; click any item in the list to jump to it.
@@ -75,6 +75,8 @@ STEP 2 - CHECK FLAGGED
 STEP 3 - ALL COVERS (optional)
 - Every cover with its status. Click a cover to open it: every box with its value as it is now
   (orange = still to check, green = checked by you). Click any box, type the right value, press Save.
+- "Show the photo" (top right) swaps the boxes for the photo that was scanned, to compare with the real cover.
+  "Open photo full size" opens it in Windows' photo viewer, where you can zoom in on any digit.
 
 STEP 4 - EXPORT EXCEL
 - Click "Export Excel workbook", then "Open workbook".

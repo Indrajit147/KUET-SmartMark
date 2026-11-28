@@ -88,7 +88,7 @@ def read_sheet(net, t, img: np.ndarray, threshold: float) -> dict:
     def crop(name):
         x0, y0, x1, y1 = named[name]
         return warp[y0:y1, x0:x1]
-    reasons = list(a["reasons"])
+    reasons = [r for r in a["reasons"] if not any(p in r for p in term.PAGE_NOTES)]
     mark, boxes = read_mark(net, crop, dark, threshold)
     cells = {"mark": mark, **{f"mark_{k + 1}": {**b, "flag": ""} for k, b in enumerate(boxes)}}
     roll_reads = [read_crop(net, crop(f"roll_{k + 1}"), single=True, dark=dark) for k in range(7)]

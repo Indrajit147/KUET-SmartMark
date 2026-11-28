@@ -160,16 +160,18 @@ def find_homography(photo_bgr: np.ndarray, t: Template) -> tuple[np.ndarray | No
 
 def _snap(mask: np.ndarray, positions: list[int], axis: str, span: tuple[int, int], min_frac: float):
     """Find each line near its template position. axis 'y' = horizontal lines.
-    Two lines in one search window (a box edge beside the page frame): take the one nearest the
-    template position shifted by the median offset, not the strongest one."""
+    Two lines in one search window (a box edge beside the page frame): take the one nearest the expected
+    position, not the strongest one. A page that is not flat (lying bent on a stack) stretches the table, so
+    the offset grows along it: fit that trend from the lines found, then look again where it predicts."""
     need = min_frac * (span[1] - span[0])
-    peaks = []  # per position: offsets of every run of the profile that is line enough
-    for p in positions:
-        lo, hi = p - LINE_SEARCH, p + LINE_SEARCH + 1
+
+    def runs_near(c: int, r: int) -> list[int]:
+        """Offsets from the template of every run of the profile around c (+-r) that is line enough."""
+        lo = max(c - r, 0)
         if axis == "y":
-            prof = (mask[lo:hi, span[0]:span[1]] > 0).sum(1)
+            prof = (mask[lo:c + r + 1, span[0]:span[1]] > 0).sum(1)
         else:
-            prof = (mask[span[0]:span[1], lo:hi] > 0).sum(0)
+            prof = (mask[span[0]:span[1], lo:c + r + 1] > 0).sum(0)
         runs, start, last = [], None, -99
         for i, ok in enumerate(list(prof >= need) + [False]):
             if ok and start is None:
@@ -177,14 +179,30 @@ def _snap(mask: np.ndarray, positions: list[int], axis: str, span: tuple[int, in
             elif not ok and start is not None:
                 if start - last <= 6 and runs:  # a short dip inside one tilted line: still the same line
                     start = runs.pop()[0]
-                runs.append((start, start + int(np.argmax(prof[start:i])) - LINE_SEARCH))
+                runs.append((start, lo + start + int(np.argmax(prof[start:i]))))
                 start, last = None, i
-        runs = [r[1] for r in runs]
-        peaks.append(runs)
-    # strongest-free first guess: the nearest run to the template, then re-pick around the median shift
-    med0 = int(np.median([min(r, key=abs) for r in peaks if r])) if any(peaks) else 0
-    offsets = [min(r, key=lambda o: abs(o - med0)) for r in peaks if r]
-    found = [p + min(r, key=lambda o: abs(o - med0)) if r else None for p, r in zip(positions, peaks)]
+        return [r[1] for r in runs]
+
+    def pick(expected: list[float], r: int) -> list[int | None]:
+        out = []
+        for p, e in zip(positions, expected):
+            runs = runs_near(int(round(p + e)), r)
+            out.append(min(runs, key=lambda x: abs(x - (p + e))) - p if runs else None)
+        return out
+
+    # first guess: the nearest run to the template, then re-pick around the median shift
+    first = pick([0] * len(positions), LINE_SEARCH)
+    med0 = float(np.median([o for o in first if o is not None])) if any(o is not None for o in first) else 0.0
+    offs = pick([med0] * len(positions), LINE_SEARCH)
+    for _ in range(2):  # offset trend along the table, then search again around it
+        known = [(p, o) for p, o in zip(positions, offs) if o is not None]
+        if len(known) < 3:
+            break
+        slope, icpt = np.polyfit([k[0] for k in known], [k[1] for k in known], 1)
+        trend = [float(np.clip(icpt + slope * p, -2 * LINE_SEARCH, 2 * LINE_SEARCH)) for p in positions]
+        offs = pick(trend, LINE_SEARCH // 2)
+    found = [p + o if o is not None else None for p, o in zip(positions, offs)]
+    offsets = [o for o in offs if o is not None]
     med = int(np.median(offsets)) if offsets else 0
     snapped = [f if f is not None else p + med for f, p in zip(found, positions)]
     return snapped, sum(f is not None for f in found), offsets
@@ -371,3 +389,25 @@ def join_fragments(ps: list[np.ndarray], keep: int = 1) -> list[np.ndarray]:
         ps[j] = cv2.bitwise_or(ps[j], ps[i])
         del ps[i]
     return ps
+
+
+def selftest() -> None:
+    """Line snapping on drawn masks: a bent page (offsets growing along the table, past LINE_SEARCH) and a
+    box edge beside the page frame (the box edge must win)."""
+    tpl = [1546, 1723, 1873, 2024, 2173, 2325]          # template column lines of the marks table
+    real = [1528, 1694, 1835, 1977, 2117, 2262]         # where they were on photo c006 (-18 ... -63 px)
+    v = np.zeros((900, 2600), np.uint8)
+    for x in real:
+        v[:, x - 2:x + 3] = 255
+    got, n, _ = _snap(v, tpl, "x", (100, 800), 0.2)
+    assert n == len(tpl) and all(abs(g - r) <= 2 for g, r in zip(got, real)), ("bent page", got, real)
+    v = np.zeros((900, 2600), np.uint8)                 # CT roll row: box edges at the template, frame 22 px right
+    for x in [1437, 1561, 1683, 1805, 1928, 2049, 2170, 2300, 2322]:
+        v[:, x - 2:x + 3] = 255
+    got, _, _ = _snap(v, [1437, 1561, 1683, 1805, 1928, 2049, 2170, 2302], "x", (100, 800), 0.4)
+    assert abs(got[-1] - 2300) <= 2, ("frame beside the last box", got)
+    print("selftest ok")
+
+
+if __name__ == "__main__":
+    selftest()

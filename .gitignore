@@ -31,6 +31,8 @@ data/preview/m4_mistakes.jpg
 data/digits/train/
 data/digits/test/
 data/digits/index.csv
+data/digits/old_kuet/
+models/backup_*/
 annotations/sheet_labels*.csv
 annotations/digit_overrides.csv
 output/

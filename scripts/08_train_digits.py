@@ -47,8 +47,12 @@ def norm(img: np.ndarray) -> np.ndarray:
 
 
 def load_ours():
-    with (DIGITS / "index.csv").open(encoding="utf-8-sig", newline="") as f:
-        rows = list(csv.DictReader(f))
+    rows = []
+    # old_kuet/: digits cut from the earlier KUET-logo cover (restored from git history, all train)
+    for index in (DIGITS / "index.csv", DIGITS / "old_kuet" / "index.csv"):
+        if index.exists():
+            with index.open(encoding="utf-8-sig", newline="") as f:
+                rows += list(csv.DictReader(f))
     imgs = np.stack([norm(cv2.imread(str(ROOT / r["path"]), cv2.IMREAD_GRAYSCALE)) for r in rows])
     labels = np.array([CLASSES.index(r["label"]) for r in rows])
     return rows, imgs, labels

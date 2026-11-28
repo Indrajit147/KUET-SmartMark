@@ -135,8 +135,10 @@ The blank CT cover has few printed features (~430, the term-final one ~6x more),
   `annotations\digit_overrides.csv` (`scan_id,crop,labels`, e.g. `a2403,q2_c,x10` = scribble, 1, 0).
 - Test set: `TEST_STUDENTS` in the script (default 0 = every photo trains; test on a separate photo set
   with step 11). Set it to e.g. 6 to hold out whole students for `reports\m4_report.txt` scores.
-- `08_train_digits.py` needs this step. Until the new SmartMark covers are labelled, the model in `models\`
-  (fine-tuned on the earlier cover's digits) is used as it is.
+- `08_train_digits.py` needs this step. It also trains on `data\digits\old_kuet\` when that folder exists:
+  1,035 digits from the 48 photos of the earlier KUET-logo cover, restored from git history (gitignored):
+  `git archive f9e97af^ data/digits/train data/digits/test | tar -x -C data/digits/old_kuet --strip-components=2`,
+  plus `index.csv` with paths rewritten to `data/digits/old_kuet/...` and every split set to `train`.
 - Visual check: `data\preview\m3_digits.jpg`.
 
 ## 9 — Public digit datasets (Milestone 3)

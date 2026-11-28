@@ -1,4 +1,4 @@
-M4 training  - 1995s on 12 CPU threads
+M4 training  - 2067s on 12 CPU threads
 Public test digits (sanity): 99.51%
-No held-out students: trained on all 1253 of your digits. Test with a separate photo set: scripts\09_read_sheets.py <folder>.
-ONNX export: models\digit_cnn.onnx (OpenCV check: max difference 3.2e-06)
+No held-out students: trained on all 2288 of your digits. Test with a separate photo set: scripts\09_read_sheets.py <folder>.
+ONNX export: models\digit_cnn.onnx (OpenCV check: max difference 3.3e-06)

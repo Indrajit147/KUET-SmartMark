@@ -1,29 +1,15 @@
 Samples: 6000 (same samples for every model)
 
-C:\Users\Hp\AppData\Local\Temp\claude\383bc84d1bb2ab0a\c93b8669-673a-417b-9b34-2e90eb04f0c6\scratchpad\model_term_only\digit_cnn.onnx
+models/digit_cnn.onnx
   test                         n   right  flagged  silent  silent-empty
-  apart                     1500   97.1%    10.7%    0.1%          0.1%
-  single                    1500   96.7%     7.3%    0.5%          0.0%
-  struck                    1500   83.9%    26.9%    3.8%          0.0%
-  touching                  1500   60.5%    42.6%   11.4%          2.2%
-  struck/CROSS               221   93.7%    22.2%    0.5%          0.0%
-  struck/DIAGONAL            230   85.2%    31.7%    3.0%          0.0%
-  struck/DOUBLE_LINE         212   93.9%    14.2%    3.3%          0.0%
-  struck/SCRATCH             208   87.5%    30.8%    1.4%          0.0%
-  struck/SINGLE_LINE         220   77.3%    22.3%    8.6%          0.0%
-  struck/WAVE                208   75.0%    34.6%    3.4%          0.0%
-  struck/ZIG_ZAG             201   74.1%    33.3%    6.5%          0.0%
-
-models\digit_cnn.onnx
-  test                         n   right  flagged  silent  silent-empty
-  apart                     1500   97.7%    10.0%    0.1%          0.1%
-  single                    1500   96.9%     7.4%    0.5%          0.0%
-  struck                    1500   82.8%    28.3%    3.5%          0.0%
-  touching                  1500   60.6%    43.9%   11.7%          1.8%
-  struck/CROSS               221   93.2%    20.4%    0.5%          0.0%
-  struck/DIAGONAL            230   85.7%    33.0%    2.2%          0.0%
-  struck/DOUBLE_LINE         212   92.5%    17.5%    2.4%          0.0%
-  struck/SCRATCH             208   83.7%    33.2%    1.4%          0.0%
-  struck/SINGLE_LINE         220   75.5%    24.5%    9.1%          0.0%
-  struck/WAVE                208   73.1%    35.1%    3.4%          0.0%
-  struck/ZIG_ZAG             201   75.1%    35.3%    5.5%          0.0%
+  apart                     1500   96.9%    10.7%    0.1%          0.1%
+  single                    1500   96.5%     7.5%    0.7%          0.0%
+  struck                    1500   76.7%    35.7%    4.5%          0.0%
+  touching                  1500   61.1%    41.9%   11.7%          0.5%
+  struck/CROSS               221   88.2%    31.2%    0.0%          0.0%
+  struck/DIAGONAL            230   73.5%    43.5%    5.2%          0.0%
+  struck/DOUBLE_LINE         212   86.3%    24.1%    4.2%          0.0%
+  struck/SCRATCH             208   79.8%    38.5%    1.4%          0.0%
+  struck/SINGLE_LINE         220   68.6%    30.5%   10.9%          0.0%
+  struck/WAVE                208   68.3%    43.8%    2.9%          0.0%
+  struck/ZIG_ZAG             201   72.1%    38.3%    7.0%          0.0%

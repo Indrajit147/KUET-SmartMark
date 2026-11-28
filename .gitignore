@@ -1,3 +1,5 @@
+# design mockups from brainstorming sessions
+.superpowers/
 # Python environment and caches
 .venv/
 __pycache__/
@@ -38,6 +40,9 @@ annotations/digit_overrides.csv
 output/
 reports/*.csv
 reports/review_answers.json
+reports/review_answers_ct.json
+reports/app_mode.txt
+reports/app_theme.txt
 reports/m2_evaluation.txt
 reports/m5_evaluation.txt
 annotations/SmartMark_labels.xlsx

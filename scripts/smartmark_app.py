@@ -17,6 +17,7 @@ import json
 import os
 import queue
 import re
+import sys
 import threading
 import time
 from importlib import import_module
@@ -36,6 +37,7 @@ from sm_camera import AutoShutter, Camera, FolderWatch, PhoneUpload, find_cover,
 PROCESSED = ROOT / "data" / "processed"
 CORRECTIONS = REPORT_DIR / "teacher_corrections.csv"
 MODE_FILE = REPORT_DIR / "app_mode.txt"
+THEME_FILE = REPORT_DIR / "app_theme.txt"  # "Light" or "Dark", set by the sun/moon switch
 # the two cover forms: reader module, Excel module, highest mark, answers file, default photo folder
 FORMS = {"Term final": ("09_read_sheets", "10_fill_excel", 35, "review_answers.json", "raw"),
          "Class test": ("09b_read_ct", "10b_ct_excel", 20, "review_answers_ct.json", "raw_ct")}
@@ -162,6 +164,30 @@ def apply_answers(items: list[dict]) -> int:
 # ------------------------------------------------------------------ window
 OK, REVIEW, FAIL = "#2e9d5b", "#d98e04", "#d64545"
 CHIP = {"ok": OK, "review": REVIEW, "fail": FAIL}
+# SmartMark brand, from the printed covers: (light mode, dark mode)
+BRAND = {"navy": ("#1E2A47", "#0B1220"), "steel": ("#2F5F98", "#3B7BD4"), "bg": ("#F4F6FA", "#121A2B"),
+         "card": ("#FFFFFF", "#1A2438"), "side": ("#1E2A47", "#0B1220"), "side_text": ("#8FA0BF", "#6B7A99"),
+         "muted": ("#6B7A99", "#7C8BA6"), "line": ("#DCE3EE", "#22304A"), "navy_text": ("#1E2A47", "#D7DEEA")}
+
+
+def apply_brand_theme() -> None:
+    """Brand colours for every CustomTkinter widget; call before the first widget is made."""
+    ctk.set_default_color_theme("blue")
+    t = ctk.ThemeManager.theme
+    pair = lambda k: list(BRAND[k])  # noqa: E731 - CustomTkinter keeps theme colours as [light, dark] lists
+    for w in ("CTk", "CTkToplevel"):
+        t[w]["fg_color"] = pair("bg")
+    t["CTkFrame"].update(fg_color=pair("card"), top_fg_color=pair("bg"))
+    t["CTkButton"].update(fg_color=pair("steel"), hover_color=["#264F80", "#2F68B8"])
+    t["CTkSegmentedButton"]["selected_color"] = pair("steel")
+    t["CTkProgressBar"]["progress_color"] = pair("steel")
+    t["CTkSwitch"]["progress_color"] = pair("steel")
+    t["CTkEntry"]["border_color"] = ["#C9D3E6", "#2A3A5E"]
+    t["CTkScrollableFrame"]["label_fg_color"] = pair("card")
+
+
+def saved_appearance() -> str:
+    return "Dark" if THEME_FILE.exists() and THEME_FILE.read_text(encoding="utf-8").strip() == "Dark" else "Light"
 
 
 def conf_colour(conf: str) -> str:
@@ -226,9 +252,15 @@ class SmartMarkApp(ctk.CTk):
                               font=ctk.CTkFont(size=14), command=lambda k=key: self.show(k))
             b.grid(row=r, column=0, padx=14, pady=3, sticky="ew")
             self.nav[key] = b
-        ctk.CTkLabel(side, text="Appearance").grid(row=9, column=0, padx=24, sticky="w")
-        ctk.CTkOptionMenu(side, values=["System", "Light", "Dark"], width=180,
-                          command=lambda m: ctk.set_appearance_mode(m)).grid(row=10, column=0, padx=24, pady=(4, 24))
+        sun = ctk.CTkFrame(side, fg_color="transparent")
+        sun.grid(row=10, column=0, padx=24, pady=(4, 24), sticky="w")
+        ctk.CTkLabel(sun, text="☀", font=ctk.CTkFont(size=16)).pack(side="left")
+        self.dark_switch = ctk.CTkSwitch(sun, text="", width=46, command=lambda: self.set_dark(self.dark_switch.get() == 1))
+        self.dark_switch.pack(side="left", padx=6)
+        ctk.CTkLabel(sun, text="☾", font=ctk.CTkFont(size=16)).pack(side="left")
+        ctk.set_appearance_mode(saved_appearance())
+        if saved_appearance() == "Dark":
+            self.dark_switch.select()
 
         self.pages = {k: ctk.CTkFrame(self, fg_color="transparent") for k in self.nav}
         for p in self.pages.values():
@@ -276,6 +308,15 @@ class SmartMarkApp(ctk.CTk):
         self.load_last()
         self.refresh_list()
         self.show(self.current or "scan")
+
+    def set_dark(self, on: bool) -> None:
+        """Sun/moon switch: change the look now and remember it for the next start."""
+        mode = "Dark" if on else "Light"
+        ctk.set_appearance_mode(mode)
+        if self.dark_switch.get() != int(on):
+            self.dark_switch.select() if on else self.dark_switch.deselect()
+        REPORT_DIR.mkdir(parents=True, exist_ok=True)
+        THEME_FILE.write_text(mode, encoding="utf-8")
 
     # ---------------------------------------------------------------- navigation
     def show(self, key: str):
@@ -1015,9 +1056,34 @@ class SmartMarkApp(ctk.CTk):
             os.startfile(path)  # Windows: opens Excel / Explorer
 
 
+def selftest() -> None:
+    """Brand theme applied; every page renders in light and dark; the choice is remembered."""
+    apply_brand_theme()
+    t = ctk.ThemeManager.theme
+    assert t["CTkButton"]["fg_color"] == ["#2F5F98", "#3B7BD4"], t["CTkButton"]["fg_color"]
+    assert t["CTk"]["fg_color"] == ["#F4F6FA", "#121A2B"]
+    saved = THEME_FILE.read_text(encoding="utf-8") if THEME_FILE.exists() else None
+    THEME_FILE.unlink(missing_ok=True)
+    app = SmartMarkApp()
+    try:
+        assert ctk.get_appearance_mode() == "Light"
+        for dark in (True, False, True):
+            app.set_dark(dark)
+            for key in ("scan", "review", "covers", "export", "camera"):
+                app.show(key)
+                app.update()
+        assert THEME_FILE.read_text(encoding="utf-8").strip() == "Dark"
+    finally:
+        app.destroy()
+        THEME_FILE.write_text(saved, encoding="utf-8") if saved is not None else THEME_FILE.unlink(missing_ok=True)
+    print("selftest ok")
+
+
 def main() -> None:
-    ctk.set_appearance_mode("System")
-    ctk.set_default_color_theme("green")
+    if "--selftest" in sys.argv:
+        selftest()
+        return
+    apply_brand_theme()
     SmartMarkApp().mainloop()
 
 

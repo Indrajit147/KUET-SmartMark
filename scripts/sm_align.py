@@ -159,21 +159,32 @@ def find_homography(photo_bgr: np.ndarray, t: Template) -> tuple[np.ndarray | No
 
 
 def _snap(mask: np.ndarray, positions: list[int], axis: str, span: tuple[int, int], min_frac: float):
-    """Find each line near its template position. axis 'y' = horizontal lines."""
-    found, offsets = [], []
+    """Find each line near its template position. axis 'y' = horizontal lines.
+    Two lines in one search window (a box edge beside the page frame): take the one nearest the
+    template position shifted by the median offset, not the strongest one."""
+    need = min_frac * (span[1] - span[0])
+    peaks = []  # per position: offsets of every run of the profile that is line enough
     for p in positions:
         lo, hi = p - LINE_SEARCH, p + LINE_SEARCH + 1
         if axis == "y":
             prof = (mask[lo:hi, span[0]:span[1]] > 0).sum(1)
         else:
             prof = (mask[span[0]:span[1], lo:hi] > 0).sum(0)
-        need = min_frac * (span[1] - span[0])
-        if prof.size and prof.max() >= need:
-            off = int(np.argmax(prof)) - LINE_SEARCH
-            found.append(p + off)
-            offsets.append(off)
-        else:
-            found.append(None)
+        runs, start, last = [], None, -99
+        for i, ok in enumerate(list(prof >= need) + [False]):
+            if ok and start is None:
+                start = i
+            elif not ok and start is not None:
+                if start - last <= 6 and runs:  # a short dip inside one tilted line: still the same line
+                    start = runs.pop()[0]
+                runs.append((start, start + int(np.argmax(prof[start:i])) - LINE_SEARCH))
+                start, last = None, i
+        runs = [r[1] for r in runs]
+        peaks.append(runs)
+    # strongest-free first guess: the nearest run to the template, then re-pick around the median shift
+    med0 = int(np.median([min(r, key=abs) for r in peaks if r])) if any(peaks) else 0
+    offsets = [min(r, key=lambda o: abs(o - med0)) for r in peaks if r]
+    found = [p + min(r, key=lambda o: abs(o - med0)) if r else None for p, r in zip(positions, peaks)]
     med = int(np.median(offsets)) if offsets else 0
     snapped = [f if f is not None else p + med for f, p in zip(found, positions)]
     return snapped, sum(f is not None for f in found), offsets

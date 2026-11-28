@@ -65,6 +65,8 @@ def classify(net, m: np.ndarray) -> np.ndarray:
 
 UNREAD_INK = "ink found but nothing readable"
 FAINT = "faint writing - check"
+TINY = "only a tiny mark - read as blank, check"
+TINY_FRAC = 0.18  # piece height / box height: specks measured 0.16, the smallest real digit 0.21
 
 
 def read_crop(net, colour: np.ndarray, single: bool, dark: float = INK_DARK) -> dict:
@@ -79,6 +81,8 @@ def read_crop(net, colour: np.ndarray, single: bool, dark: float = INK_DARK) -> 
     ps = join_fragments(pieces(ink_strokes(colour, strict, dark)))
     if not ps:
         return {"value": "", "conf": 0.0, "note": UNREAD_INK}
+    if all(np.ptp(np.nonzero(m)[0]) + 1 < TINY_FRAC * colour.shape[0] for m in ps):
+        return {"value": "", "conf": 0.0, "note": TINY}  # a speck or dot, not a digit
     if single:
         ps = [np.bitwise_or.reduce(ps)]
     digits, confs = [], []
@@ -126,9 +130,9 @@ def read_sheet(net, t, img: np.ndarray, threshold: float) -> dict:
             continue
         r = read_crop(net, crop(name), single=False, dark=dark)
         flags = []
-        if r["conf"] < threshold:
+        if r["conf"] < threshold and r["note"] != TINY:
             flags.append(f"low confidence {r['conf']:.2f}")
-        if r["note"] in (UNREAD_INK, FAINT):
+        if r["note"] in (UNREAD_INK, FAINT, TINY):
             flags.append(r["note"])
         if r["value"] and int(r["value"]) > MAX_MARK:
             flags.append(f"mark above {MAX_MARK}")
@@ -338,6 +342,10 @@ def selftest() -> None:
     cv2.putText(cell, "text", (30, 70), 0, 1.2, (201, 211, 218), 2)
     got = read_crop(net, cell, single=False)
     assert got["value"] == "" and got["conf"] == 1.0, ("empty", got)
+    cell = np.full((126, 136, 3), paper, np.uint8)  # a pen speck (like c004 Q4 d): blank, but flagged
+    cv2.ellipse(cell, (70, 64), (9, 7), 30, 0, 360, (60, 50, 180), -1, cv2.LINE_AA)
+    got = read_crop(net, cell, single=False)
+    assert got["value"] == "" and got["note"] == TINY, ("speck", got)
     print("selftest ok")
 
 

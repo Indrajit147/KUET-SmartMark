@@ -34,7 +34,7 @@ from sm_align import (CT_TEMPLATE_DIR, INK_DARK, INK_REF_CONTRAST, TEMPLATE_DIR,
 
 term = import_module("09_read_sheets")
 read_crop, collect, CONF_THRESHOLD = term.read_crop, term.collect, term.CONF_THRESHOLD
-UNREAD_INK, FAINT = term.UNREAD_INK, term.FAINT
+UNREAD_INK, FAINT, TINY = term.UNREAD_INK, term.FAINT, term.TINY
 
 CT_MAX_MARK = 20
 RAW_CT = ROOT / "data" / "raw_ct"
@@ -48,7 +48,7 @@ def read_mark(net, crop, dark: float, threshold: float) -> tuple[dict, list[dict
     """Tens and units box -> the mark cell {'value', 'conf', 'note', 'flag'} and the two box reads."""
     boxes = [read_crop(net, crop(f"mark_{k}"), single=False, dark=dark) for k in (1, 2)]
     digits = [b["value"] for b in boxes]
-    flags = [f"box {k + 1}: {b['note']}" for k, b in enumerate(boxes) if b["note"] in (UNREAD_INK, FAINT)]
+    flags = [f"box {k + 1}: {b['note']}" for k, b in enumerate(boxes) if b["note"] in (UNREAD_INK, FAINT, TINY)]
     conf = min(b["conf"] for b in boxes)
     if conf < threshold:
         flags.append(f"low confidence {conf:.2f}")

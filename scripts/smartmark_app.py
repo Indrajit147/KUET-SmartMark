@@ -33,11 +33,13 @@ import numpy as np
 from PIL import Image, ImageOps, ImageTk
 
 from common import REPORT_DIR, ROOT
-from sm_camera import AutoShutter, Camera, FolderWatch, PhoneUpload, find_cover, read_image
+from sm_camera import AutoShutter, Camera, FolderWatch, PhoneUpload, find_cover, page_px, read_image
 
 CORRECTIONS = REPORT_DIR / "teacher_corrections.csv"
 MODE_FILE = REPORT_DIR / "app_mode.txt"
 THEME_FILE = REPORT_DIR / "app_theme.txt"  # "Light" or "Dark", set by the sun/moon switch
+ZOOM_FILE = REPORT_DIR / "app_zoom.txt"    # webcam zoom (100-400), set by the Live camera slider
+MIN_PAGE_PX = import_module("09_read_sheets").MIN_PAGE_PX  # both readers refuse a smaller page
 # the two cover forms: reader module, Excel module, highest mark, answers file, default photo folder
 FORMS = {"Term final": ("09_read_sheets", "10_fill_excel", 35, "review_answers.json", "raw"),
          "Class test": ("09b_read_ct", "10b_ct_excel", 20, "review_answers_ct.json", "raw_ct")}
@@ -717,6 +719,12 @@ class SmartMarkApp(ctk.CTk):
         self.cam_auto = ctk.CTkSwitch(ctl, text="Auto-capture when the cover is still")
         self.cam_auto.select()
         self.cam_auto.pack(anchor="w", padx=16, pady=8)
+        zr = ctk.CTkFrame(ctl, fg_color="transparent")
+        zr.pack(fill="x", padx=16, pady=(0, 10))
+        ctk.CTkLabel(zr, text="Webcam zoom").pack(side="left")
+        self.cam_zoom = ctk.CTkSlider(zr, from_=100, to=400, command=self.cam_zoom_changed)
+        self.cam_zoom.set(float(ZOOM_FILE.read_text(encoding="utf-8")) if ZOOM_FILE.exists() else 100)
+        self.cam_zoom.pack(side="left", fill="x", expand=True, padx=(10, 0))
         self.cam_snap = ctk.CTkButton(ctl, text="Take picture now  (Space)", height=42, font=self.f_head,
                                       command=self.cam_capture, state="disabled")
         self.cam_snap.pack(fill="x", padx=16, pady=(0, 16))
@@ -752,6 +760,11 @@ class SmartMarkApp(ctk.CTk):
             folder = filedialog.askdirectory(title="Folder the phone photos sync to")
             if folder:
                 self.cam_url.insert(0, folder)
+
+    def cam_zoom_changed(self, v):
+        if isinstance(self.cam, Camera):
+            self.cam.zoom(v)
+        ZOOM_FILE.write_text(str(round(v)), encoding="utf-8")
 
     def live_book(self) -> Path:
         return ROOT / "output" / f"SmartMark_{'CT_' if MODE == 'Class test' else ''}live_{self.cam_session}.xlsx"
@@ -821,6 +834,7 @@ class SmartMarkApp(ctk.CTk):
             self.cam_new_batch()
         self.cam_btn.configure(text="Stop camera")
         self.cam_snap.configure(state="normal")
+        self.cam.zoom(self.cam_zoom.get())
         self.shutter = AutoShutter()
         threading.Thread(target=self._cam_detect, args=(self.cam,), daemon=True).start()
         self.after(60, self._cam_tick)
@@ -853,8 +867,10 @@ class SmartMarkApp(ctk.CTk):
                 out = find_cover(small, self._model()[1])
             finally:
                 self.cam_lock.release()
-            self.cam_outline = None if out is None else (out / k, f.shape[:2])
-            if self.shutter.update(out, float(np.hypot(*small.shape[:2]))) and self.cam_auto.get():
+            px = None if out is None else page_px(out / k)
+            self.cam_outline = None if out is None else (out / k, f.shape[:2], px)
+            big = out if px is not None and px >= MIN_PAGE_PX else None  # a too-small cover would only be refused
+            if self.shutter.update(big, float(np.hypot(*small.shape[:2]))) and self.cam_auto.get():
                 self.cam_q.put(("auto",))
             time.sleep(0.4)
 
@@ -883,15 +899,19 @@ class SmartMarkApp(ctk.CTk):
         f = cam.frame()
         if f is not None and self.current == "camera":
             ol = self.cam_outline
+            small = ol is not None and ol[2] < MIN_PAGE_PX
             if ol is not None and ol[1] == f.shape[:2]:
-                cv2.polylines(f, [ol[0].astype(np.int32)], True, (90, 200, 60), max(3, f.shape[0] // 180))
+                cv2.polylines(f, [ol[0].astype(np.int32)], True, (40, 140, 245) if small else (90, 200, 60),
+                              max(3, f.shape[0] // 180))
             watching = isinstance(cam, FolderWatch)
             self.cam_hint.configure(
                 text=("Reading the cover..." if self.cam_busy else
                       cam.note or (f"Last photo shown - phone page: {cam.url}" if isinstance(cam, PhoneUpload) else
                                    f"Last photo shown - waiting for the next one in {cam.folder.name}") if watching else
+                      f"Cover too small ({ol[2]:.0f} of {MIN_PAGE_PX} px) - zoom in or lower the camera, cover centred"
+                      if small else
                       "Cover found - hold it still" if ol is not None else "Hold a cover under the camera"),
-                text_color=(REVIEW if self.cam_busy or watching and cam.note else OK if ol is not None
+                text_color=(REVIEW if self.cam_busy or watching and cam.note or small else OK if ol is not None
                             else BRAND["muted"]))
             k = min(760 / f.shape[1], 560 / f.shape[0])
             im = Image.fromarray(cv2.cvtColor(cv2.resize(f, (int(f.shape[1] * k), int(f.shape[0] * k)),
@@ -1335,6 +1355,8 @@ def selftest() -> None:
     url = "http://192.168.0.190:8765/WijVpyF2/"
     qr = np.array(qr_image(url).convert("L"))
     assert cv2.QRCodeDetector().detectAndDecode(qr)[0] == url, "QR code does not read back as the phone address"
+    # live size check: corners in find_cover order (top-left, top-right, bottom-right, bottom-left), edges 1200 and 1300
+    assert page_px(np.float32([[0, 0], [900, 0], [900, 1300], [0, 1200]])) == 1250
 
     def close(w):  # cancel pending timers first, or the next window's event loop reports them as errors
         for job in w.tk.call("after", "info"):
@@ -1346,9 +1368,12 @@ def selftest() -> None:
     assert t["CTkButton"]["fg_color"] == ["#2F5F98", "#3B7BD4"], t["CTkButton"]["fg_color"]
     assert t["CTk"]["fg_color"] == ["#F4F6FA", "#121A2B"]
     saved = THEME_FILE.read_text(encoding="utf-8") if THEME_FILE.exists() else None
+    saved_zoom = ZOOM_FILE.read_text(encoding="utf-8") if ZOOM_FILE.exists() else None
     THEME_FILE.unlink(missing_ok=True)
     app = SmartMarkApp()
     try:
+        app.cam_zoom_changed(173.4)  # no camera running: only remembered
+        assert ZOOM_FILE.read_text(encoding="utf-8") == "173"
         assert ctk.get_appearance_mode() == "Light"
         for dark in (True, False, True):
             app.set_dark(dark)
@@ -1370,6 +1395,7 @@ def selftest() -> None:
     finally:
         close(app)
         THEME_FILE.write_text(saved, encoding="utf-8") if saved is not None else THEME_FILE.unlink(missing_ok=True)
+        ZOOM_FILE.write_text(saved_zoom, encoding="utf-8") if saved_zoom is not None else ZOOM_FILE.unlink(missing_ok=True)
     edit_selftest(close)
     slow = SmartMarkApp()  # a slow laptop: building the window takes longer than the zoom delay
     time.sleep(0.6)

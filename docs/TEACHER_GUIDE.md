@@ -55,6 +55,9 @@ LIVE CAMERA (instead of taking photos first)
   SmartMark then reads it, but a third to two thirds of the values go to "Check flagged". Photos from
   the phone's own camera (folder watch above) need far fewer checks. A laptop webcam is usually too small:
   SmartMark says "photo resolution too low" and asks for a retake - it never guesses from a blurry picture.
+- USB webcam on a stand: the cover outline turns orange with "Cover too small" until the cover is big enough;
+  nothing is taken until then. Centre the cover and move the "Webcam zoom" slider (or lower the camera) until
+  the outline turns green. The zoom is remembered for next time.
 - "Undo last" removes the last cover; "New batch" starts a new class.
 
 STEP 1 - SCAN PHOTOS

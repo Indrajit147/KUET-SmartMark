@@ -35,17 +35,28 @@ class Camera:
             cap = cv2.VideoCapture(source.rstrip("/") + "/video")
         else:
             cap = cv2.VideoCapture(source, cv2.CAP_DSHOW) if os.name == "nt" else cv2.VideoCapture(source)
+            # 4K webcams send 4K only as MJPG; uncompressed they fall back to 1080p. Must be set before the size.
+            cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
             cap.set(cv2.CAP_PROP_FRAME_WIDTH, 3840)   # ask for the most the webcam can give
             cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 2160)
         if not cap.isOpened():
             raise RuntimeError(f"Cannot open camera {source!r}" + (" - check the phone's address and that the phone "
                                                                   "and laptop are on the same Wi-Fi" if self.phone else ""))
         self.cap, self._frame, self._lock, self.running, self.error = cap, None, threading.Lock(), True, ""
+        self.zoom_to = None   # set by zoom(); applied by the reading thread so it never clashes with a frame read
         threading.Thread(target=self._loop, daemon=True).start()
+
+    def zoom(self, value: float):
+        """Webcam zoom, 100 = none. A 4K sensor sending 1080p crops real detail, so the cover gets bigger and sharper."""
+        if not self.phone:
+            self.zoom_to = value
 
     def _loop(self):
         misses = 0
         while self.running:
+            z, self.zoom_to = self.zoom_to, None
+            if z is not None:
+                self.cap.set(cv2.CAP_PROP_ZOOM, z)  # cameras without zoom ignore it
             ok, f = self.cap.read()
             if ok:
                 with self._lock:
@@ -295,6 +306,11 @@ def find_cover(frame: np.ndarray, t) -> np.ndarray | None:
     if not cv2.isContourConvex(pts.astype(np.int32)) or area < 0.05 * frame.shape[0] * frame.shape[1]:
         return None  # a twisted or tiny 'page' is a false match
     return pts
+
+
+def page_px(outline: np.ndarray) -> float:
+    """Page height in pixels from find_cover's corners, measured like sm_align's page_px (mean of left and right edge)."""
+    return float((np.linalg.norm(outline[3] - outline[0]) + np.linalg.norm(outline[2] - outline[1])) / 2)
 
 
 class AutoShutter:

@@ -39,6 +39,7 @@ CORRECTIONS = REPORT_DIR / "teacher_corrections.csv"
 MODE_FILE = REPORT_DIR / "app_mode.txt"
 THEME_FILE = REPORT_DIR / "app_theme.txt"  # "Light" or "Dark", set by the sun/moon switch
 ZOOM_FILE = REPORT_DIR / "app_zoom.txt"    # webcam zoom (100-400), set by the Live camera slider
+FOCUS_FILE = REPORT_DIR / "app_focus.txt"  # webcam focus: "auto" or 0-255, set by the Live camera slider
 MIN_PAGE_PX = import_module("09_read_sheets").MIN_PAGE_PX  # both readers refuse a smaller page
 # the two cover forms: reader module, Excel module, highest mark, answers file, default photo folder
 FORMS = {"Term final": ("09_read_sheets", "10_fill_excel", 35, "review_answers.json", "raw"),
@@ -476,10 +477,14 @@ class SmartMarkApp(ctk.CTk):
         self._build_review()
         self._build_covers()
         self._build_export()
-        self.bind("<Return>", lambda e: self.save() if self.current == "review" else None)
+        self.bind("<Return>", lambda e: self.save() if self.current == "review" else
+                  self.cam_capture() if self.current == "camera" else None)
         self.bind("<Up>", lambda e: self.move(-1) if self.current == "review" else None)
         self.bind("<Down>", lambda e: self.move(1) if self.current == "review" else None)
-        self.bind("<space>", lambda e: self.cam_capture() if self.current == "camera" else None)
+        # Space, or a selfie-stick Bluetooth remote paired with this laptop: it is a keyboard that sends Volume Up
+        # (some send Volume Down or Enter). A press while a picture is being read is ignored (cam_capture).
+        for key in ("space", "XF86AudioRaiseVolume", "XF86AudioLowerVolume"):
+            self.bind(f"<KeyPress-{key}>", lambda e: self.cam_capture() if self.current == "camera" else None)
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         self.current = ""
         self.show("scan")
@@ -725,7 +730,18 @@ class SmartMarkApp(ctk.CTk):
         self.cam_zoom = ctk.CTkSlider(zr, from_=100, to=400, command=self.cam_zoom_changed)
         self.cam_zoom.set(float(ZOOM_FILE.read_text(encoding="utf-8")) if ZOOM_FILE.exists() else 100)
         self.cam_zoom.pack(side="left", fill="x", expand=True, padx=(10, 0))
-        self.cam_snap = ctk.CTkButton(ctl, text="Take picture now  (Space)", height=42, font=self.f_head,
+        fr = ctk.CTkFrame(ctl, fg_color="transparent")
+        fr.pack(fill="x", padx=16, pady=(0, 10))
+        ctk.CTkLabel(fr, text="Webcam focus").pack(side="left")
+        self.cam_af = ctk.CTkSwitch(fr, text="Auto", width=60, command=self.cam_focus_changed)
+        self.cam_af.pack(side="left", padx=(10, 0))
+        self.cam_focus = ctk.CTkSlider(fr, from_=0, to=255, command=lambda v: self.cam_focus_changed(manual=True))
+        saved = FOCUS_FILE.read_text(encoding="utf-8").strip() if FOCUS_FILE.exists() else "auto"
+        self.cam_focus.set(0 if saved == "auto" else float(saved))
+        if saved == "auto":
+            self.cam_af.select()
+        self.cam_focus.pack(side="left", fill="x", expand=True, padx=(10, 0))
+        self.cam_snap = ctk.CTkButton(ctl, text="Take picture now  (Space / remote)", height=42, font=self.f_head,
                                       command=self.cam_capture, state="disabled")
         self.cam_snap.pack(fill="x", padx=16, pady=(0, 16))
 
@@ -765,6 +781,15 @@ class SmartMarkApp(ctk.CTk):
         if isinstance(self.cam, Camera):
             self.cam.zoom(v)
         ZOOM_FILE.write_text(str(round(v)), encoding="utf-8")
+
+    def cam_focus_changed(self, manual: bool = False):
+        """Moving the focus slider switches the webcam's autofocus off; the Auto switch gives it back."""
+        if manual:
+            self.cam_af.deselect()
+        v = None if self.cam_af.get() else round(self.cam_focus.get())
+        if isinstance(self.cam, Camera):
+            self.cam.focus(v)
+        FOCUS_FILE.write_text("auto" if v is None else str(v), encoding="utf-8")
 
     def live_book(self) -> Path:
         return ROOT / "output" / f"SmartMark_{'CT_' if MODE == 'Class test' else ''}live_{self.cam_session}.xlsx"
@@ -835,6 +860,7 @@ class SmartMarkApp(ctk.CTk):
         self.cam_btn.configure(text="Stop camera")
         self.cam_snap.configure(state="normal")
         self.cam.zoom(self.cam_zoom.get())
+        self.cam_focus_changed()
         self.shutter = AutoShutter()
         threading.Thread(target=self._cam_detect, args=(self.cam,), daemon=True).start()
         self.after(60, self._cam_tick)
@@ -869,8 +895,8 @@ class SmartMarkApp(ctk.CTk):
                 self.cam_lock.release()
             px = None if out is None else page_px(out / k)
             self.cam_outline = None if out is None else (out / k, f.shape[:2], px)
-            big = out if px is not None and px >= MIN_PAGE_PX else None  # a too-small cover would only be refused
-            if self.shutter.update(big, float(np.hypot(*small.shape[:2]))) and self.cam_auto.get():
+            big = px is not None and px >= MIN_PAGE_PX  # a too-small cover would only be refused: not taken
+            if self.shutter.update(out, float(np.hypot(*small.shape[:2])), ready=big) and self.cam_auto.get():
                 self.cam_q.put(("auto",))
             time.sleep(0.4)
 
@@ -885,7 +911,7 @@ class SmartMarkApp(ctk.CTk):
                 self.cam_finished(*msg[1:])
             elif msg[0] == "error":
                 self.cam_busy = False
-                self.cam_snap.configure(state="normal" if isinstance(self.cam, Camera) else "disabled", text="Take picture now  (Space)")
+                self.cam_snap.configure(state="normal" if isinstance(self.cam, Camera) else "disabled", text="Take picture now  (Space / remote)")
                 self.cam_chip.configure(text="ERROR", fg_color=FAIL)
                 self.cam_last.configure(text=msg[1])
                 if isinstance(self.cam, PhoneUpload):
@@ -962,7 +988,7 @@ class SmartMarkApp(ctk.CTk):
 
     def cam_finished(self, sid, note):
         self.cam_busy = False
-        self.cam_snap.configure(state="normal" if isinstance(self.cam, Camera) else "disabled", text="Take picture now  (Space)")
+        self.cam_snap.configure(state="normal" if isinstance(self.cam, Camera) else "disabled", text="Take picture now  (Space / remote)")
         r = self.cam_results[sid]
         self.cam_chip.configure(text={"ok": "OK", "review": "CHECK", "fail": "RETAKE"}[r["status"]],
                                 fg_color=CHIP[r["status"]])
@@ -1357,6 +1383,18 @@ def selftest() -> None:
     assert cv2.QRCodeDetector().detectAndDecode(qr)[0] == url, "QR code does not read back as the phone address"
     # live size check: corners in find_cover order (top-left, top-right, bottom-right, bottom-left), edges 1200 and 1300
     assert page_px(np.float32([[0, 0], [900, 0], [900, 1300], [0, 1200]])) == 1250
+    # auto-capture: one cover is taken once, even when a hand or a blurred frame hides it for a check or two
+    cover, other = np.float32([[0, 0], [900, 0], [900, 1300], [0, 1300]]), np.float32([[50, 0], [950, 0], [950, 1300], [50, 1300]])
+    sh = AutoShutter()
+    shots = [sh.update(o, 2000) for o in (cover, cover, cover, None, cover, cover, cover, None, None, cover, cover)]
+    assert shots.count(True) == 1, shots  # hidden for 1-2 checks: still the same cover
+    shots = [sh.update(o, 2000, ready) for o, ready in ((cover, False),) * 5 + ((cover, True),) * 3]
+    assert not any(shots), shots  # a cover that is only "too small" for a while has not left either
+    shots = [sh.update(o, 2000) for o in (None, None, None, other, other)]
+    assert shots == [False, False, False, False, True], shots  # gone for 3 checks: the next cover is taken
+    sh = AutoShutter()
+    shots = [sh.update(cover, 2000, ready=False) for _ in range(4)] + [sh.update(cover, 2000) for _ in range(2)]
+    assert shots == [False] * 5 + [True], shots  # too small: not taken until it is big enough and still
 
     def close(w):  # cancel pending timers first, or the next window's event loop reports them as errors
         for job in w.tk.call("after", "info"):
@@ -1369,11 +1407,33 @@ def selftest() -> None:
     assert t["CTk"]["fg_color"] == ["#F4F6FA", "#121A2B"]
     saved = THEME_FILE.read_text(encoding="utf-8") if THEME_FILE.exists() else None
     saved_zoom = ZOOM_FILE.read_text(encoding="utf-8") if ZOOM_FILE.exists() else None
+    saved_focus = FOCUS_FILE.read_text(encoding="utf-8") if FOCUS_FILE.exists() else None
     THEME_FILE.unlink(missing_ok=True)
     app = SmartMarkApp()
     try:
         app.cam_zoom_changed(173.4)  # no camera running: only remembered
         assert ZOOM_FILE.read_text(encoding="utf-8") == "173"
+        app.cam_focus.set(120.4)
+        app.cam_focus_changed(manual=True)  # moving the slider turns autofocus off
+        assert not app.cam_af.get() and FOCUS_FILE.read_text(encoding="utf-8") == "120"
+        app.cam_af.select()
+        app.cam_focus_changed()
+        assert FOCUS_FILE.read_text(encoding="utf-8") == "auto"
+        shots = []  # a selfie-stick Bluetooth remote is a keyboard: Volume Up (or Down, or Enter) = take the picture
+        app.cam_capture = lambda: shots.append(1)
+        app.show("camera")
+        app.focus_force()
+        app.update()
+        for key in ("XF86AudioRaiseVolume", "XF86AudioLowerVolume", "Return", "space"):
+            app.event_generate(f"<KeyPress-{key}>", when="tail")
+        app.update()
+        assert len(shots) == 4, shots
+        app.show("review")
+        app.update()
+        app.event_generate("<KeyPress-XF86AudioRaiseVolume>", when="tail")
+        app.update()
+        assert len(shots) == 4, "remote must only take pictures on the Live camera page"
+        del app.cam_capture
         assert ctk.get_appearance_mode() == "Light"
         for dark in (True, False, True):
             app.set_dark(dark)
@@ -1396,6 +1456,7 @@ def selftest() -> None:
         close(app)
         THEME_FILE.write_text(saved, encoding="utf-8") if saved is not None else THEME_FILE.unlink(missing_ok=True)
         ZOOM_FILE.write_text(saved_zoom, encoding="utf-8") if saved_zoom is not None else ZOOM_FILE.unlink(missing_ok=True)
+        FOCUS_FILE.write_text(saved_focus, encoding="utf-8") if saved_focus is not None else FOCUS_FILE.unlink(missing_ok=True)
     edit_selftest(close)
     slow = SmartMarkApp()  # a slow laptop: building the window takes longer than the zoom delay
     time.sleep(0.6)

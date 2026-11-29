@@ -50,15 +50,24 @@ LIVE CAMERA (instead of taking photos first)
   the same Wi-Fi. In SmartMark: "Live camera" -> choose "Phone camera" -> type that address -> Start.
 - Hold each cover flat under the phone, filling most of the picture. When the green frame appears and the cover
   is still, SmartMark takes the picture by itself, reads it and updates the live workbook
-  (output\SmartMark_live_....xlsx). Then put the next cover under the camera. Space = take the picture yourself.
+  (output\SmartMark_live_....xlsx). Then take the cover fully out of view for about 2 seconds and put the
+  next one under the camera (a cover that never leaves the view is taken only once). Space = take the
+  picture yourself.
 - With the IP Webcam app (1080p photos) hold the phone upright and let the cover fill the whole picture.
   SmartMark then reads it, but a third to two thirds of the values go to "Check flagged". Photos from
   the phone's own camera (folder watch above) need far fewer checks. A laptop webcam is usually too small:
   SmartMark says "photo resolution too low" and asks for a retake - it never guesses from a blurry picture.
 - USB webcam on a stand: the cover outline turns orange with "Cover too small" until the cover is big enough;
   nothing is taken until then. Centre the cover and move the "Webcam zoom" slider (or lower the camera) until
-  the outline turns green. The zoom is remembered for next time.
+  the outline turns green. The zoom is remembered for next time. If the digits look blurry (the camera
+  focuses on the big section letter), drag "Webcam focus" until they are sharp; "Auto" gives focus back to
+  the camera.
 - "Undo last" removes the last cover; "New batch" starts a new class.
+- Selfie-stick Bluetooth remote: pair it with the laptop in Windows Settings > Bluetooth & devices. On the
+  Live camera page each click takes the picture, like Space (works with a webcam and with the IP Webcam
+  phone app; the SmartMark window must be the active window). The remote acts as a volume key, so the
+  laptop volume may change with each click. With "Phone browser" pair the remote with the phone instead:
+  it works as the shutter in the phone's camera, then tap the tick to send the photo.
 
 STEP 1 - SCAN PHOTOS
 - Click "Browse...", choose the folder with the photos, then click "Scan".

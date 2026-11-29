@@ -43,20 +43,30 @@ class Camera:
             raise RuntimeError(f"Cannot open camera {source!r}" + (" - check the phone's address and that the phone "
                                                                   "and laptop are on the same Wi-Fi" if self.phone else ""))
         self.cap, self._frame, self._lock, self.running, self.error = cap, None, threading.Lock(), True, ""
-        self.zoom_to = None   # set by zoom(); applied by the reading thread so it never clashes with a frame read
+        self.pending = {}   # set by zoom()/focus(); applied by the reading thread so it never clashes with a frame read
         threading.Thread(target=self._loop, daemon=True).start()
 
     def zoom(self, value: float):
         """Webcam zoom, 100 = none. A 4K sensor sending 1080p crops real detail, so the cover gets bigger and sharper."""
         if not self.phone:
-            self.zoom_to = value
+            self.pending["zoom"] = value
+
+    def focus(self, value: float | None):
+        """Webcam focus: None = the camera's own autofocus (which can lock onto one big letter and blur the
+        table), a number = fixed focus, 0 = far ... 255 = near on most webcams."""
+        if not self.phone:
+            self.pending["focus"] = value
 
     def _loop(self):
         misses = 0
         while self.running:
-            z, self.zoom_to = self.zoom_to, None
-            if z is not None:
-                self.cap.set(cv2.CAP_PROP_ZOOM, z)  # cameras without zoom ignore it
+            todo, self.pending = self.pending, {}
+            if "zoom" in todo:
+                self.cap.set(cv2.CAP_PROP_ZOOM, todo["zoom"])  # cameras without zoom ignore it
+            if "focus" in todo:
+                self.cap.set(cv2.CAP_PROP_AUTOFOCUS, 1 if todo["focus"] is None else 0)
+                if todo["focus"] is not None:
+                    self.cap.set(cv2.CAP_PROP_FOCUS, todo["focus"])
             ok, f = self.cap.read()
             if ok:
                 with self._lock:
@@ -301,7 +311,11 @@ def find_cover(frame: np.ndarray, t) -> np.ndarray | None:
     if H is None or inliers < DETECT_MIN_INLIERS:
         return None
     W, Hc = t.regions["canvas"]
-    pts = cv2.perspectiveTransform(np.float32([[[0, 0]], [[W, 0]], [[W, Hc]], [[0, Hc]]]), np.linalg.inv(H)).reshape(4, 2)
+    try:
+        Hinv = np.linalg.inv(H)
+    except np.linalg.LinAlgError:
+        return None  # a degenerate match (blurry or half-seen cover) - not a cover; must not kill the detect thread
+    pts = cv2.perspectiveTransform(np.float32([[[0, 0]], [[W, 0]], [[W, Hc]], [[0, Hc]]]), Hinv).reshape(4, 2)
     area = cv2.contourArea(pts)
     if not cv2.isContourConvex(pts.astype(np.int32)) or area < 0.05 * frame.shape[0] * frame.shape[1]:
         return None  # a twisted or tiny 'page' is a false match
@@ -315,17 +329,23 @@ def page_px(outline: np.ndarray) -> float:
 
 class AutoShutter:
     """Capture when the same cover outline is seen `steady` checks in a row (held still); then wait until
-    the cover leaves the view before capturing again, so one cover is never taken twice."""
-    def __init__(self, steady: int = 2, tolerance: float = 0.03):
-        self.steady, self.tolerance = steady, tolerance
-        self.prev, self.count, self.armed = None, 0, True
+    the cover has been out of view `gone` checks in a row before capturing again, so one cover is never
+    taken twice (a hand over it or one blurred frame hides it for a check or two)."""
+    def __init__(self, steady: int = 2, tolerance: float = 0.03, gone: int = 3):
+        self.steady, self.tolerance, self.gone = steady, tolerance, gone
+        self.prev, self.count, self.armed, self.missing = None, 0, True, 0
 
-    def update(self, outline: np.ndarray | None, frame_diag: float) -> bool:
+    def update(self, outline: np.ndarray | None, frame_diag: float, ready: bool = True) -> bool:
+        """outline: the cover's corners, None when no cover is seen. ready=False: a cover is there but
+        cannot be taken yet (too small) - it still counts as present."""
         if outline is None:
-            self.prev, self.count, self.armed = None, 0, True
+            self.prev, self.count, self.missing = None, 0, self.missing + 1
+            if self.missing >= self.gone:
+                self.armed = True
             return False
+        self.missing = 0
         still = self.prev is not None and float(np.abs(outline - self.prev).max()) < self.tolerance * frame_diag
-        self.count = self.count + 1 if still else 1
+        self.count = self.count + 1 if still and ready else int(ready)
         self.prev = outline
         if self.armed and self.count >= self.steady:
             self.armed = False

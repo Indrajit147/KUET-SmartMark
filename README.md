@@ -46,7 +46,7 @@ flowchart LR
 3. **Digit reading**: a small convolutional network (pre-trained on 280,000 EMNIST digits plus synthetic
    scribbles, fine-tuned on real handwritten mark digits) reads each digit or marks it as crossed out. It runs through
    OpenCV's DNN module from an ONNX file, so the app does not need PyTorch.
-4. **Safety checks**: confidence threshold (0.85 by default, 0.95 for small photos), mark-range and section
+4. **Safety checks**: confidence threshold (0.85 by default, 0.90 for small photos such as a 1080p webcam), mark-range and section
    rules, and a check that no cell holding dark writing is ever reported as blank.
 
 ## Results

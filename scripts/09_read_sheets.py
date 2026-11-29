@@ -48,7 +48,7 @@ CROPS = ROOT / "data" / "processed"  # <scan_id>/read/: the crops the review scr
 CONF_THRESHOLD = 0.85
 FULL_PAGE_PX = 3000
 MIN_PAGE_PX = 1475
-LOWRES_THRESHOLD = 0.95
+LOWRES_THRESHOLD = 0.90  # webcam / 1080p pictures; was 0.95 until 2026-11-29 (too many correct digits flagged)
 MARK_CELLS = [f"q{q}_{c}" for q in range(1, 9) for c in "abcd"]
 # report + preview names: the app switches between this reader and 09b (Class Test) by these
 SHEETS_CSV, CELLS_CSV, PREVIEW_SUB = "m5_sheets.csv", "m5_cells.csv", "m5"

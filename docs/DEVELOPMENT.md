@@ -302,7 +302,7 @@ Photos are kept in `data\captures\<batch>\`.
   `http://192.168.0.105:8080`). Live preview comes from `/video`; the picture that is read is the phone's
   full-resolution photo (`/photoaf.jpg`, focus first).
 - **Resolution rule**: the cover's page must be at least 1475 px tall in the picture (a whole cover filling a
-  1080p frame, phone held upright, is ~1500 px). Below 3000 px digits need 0.95 confidence (`LOWRES_THRESHOLD`)
+  1080p frame, phone held upright, is ~1500 px). Below 3000 px digits need 0.90 confidence (`LOWRES_THRESHOLD`, 0.95 before 2026-11-29)
   instead of `CONF_THRESHOLD`. On the 48 photos of the earlier cover design shrunk to 1500 px, about 1 in 4 values is flagged (about
   1 in 20 at full resolution) and none is wrong and unflagged. The 1475 px floor was set with the earlier red-ink
   reader and has not been retested. A cell is not called blank while it holds fainter writing beside a darker
